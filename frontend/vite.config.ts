@@ -20,8 +20,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#fbf7fa',
-        theme_color: '#7a2e5c',
+        background_color: '#f4f1ef',
+        theme_color: '#f4f1ef',
         categories: ['health', 'lifestyle'],
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

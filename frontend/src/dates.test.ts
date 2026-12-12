@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, addMonths, cToF, diffDays, fToC, monthGrid, todayIn, weekdayNames } from './dates'
+import { addDays, addMonths, cToF, diffDays, fmtRange, fToC, monthGrid, todayIn, weekdayNames } from './dates'
 
 describe('dates', () => {
   it('adds days across months, years and DST changes', () => {
@@ -41,5 +41,13 @@ describe('dates', () => {
   it('names weekdays starting on Monday', () => {
     expect(weekdayNames('en')[0]).toBe('M')
     expect(weekdayNames('fr')).toHaveLength(7)
+  })
+})
+
+describe('fmtRange', () => {
+  it('collapses the shared month', () => {
+    expect(fmtRange('2026-12-12', '2026-12-18', 'en')).toMatch(/Dec 12\s*[–-]\s*18/)
+    expect(fmtRange('2026-12-12', '2026-12-18', 'fr')).toMatch(/12\s*[–-]\s*18 déc/)
+    expect(fmtRange('2026-12-12', '2026-12-12', 'fr')).toBe('12 déc.')
   })
 })

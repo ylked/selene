@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import asdict
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -11,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_user
 from ..db import get_db
+from ..insights import health_findings, symptom_patterns
 from ..models import DayLog, Period, User
-from ..predictions import build_cycles, day_markers
+from ..predictions import OPEN_PERIOD_DAYS, build_cycles, day_markers
 from ..schemas import DayLogIn, DayLogOut, PeriodIn, PeriodOut
 from ..service import prediction_for, spans, user_today
 
@@ -20,7 +22,6 @@ router = APIRouter(prefix="/api", tags=["tracking"])
 
 MAX_RANGE_DAYS = 400
 BLEEDING = ("light", "medium", "heavy")  # spotting alone never starts a period
-OPEN_PERIOD_DAYS = 10
 
 
 def sync_period_from_flow(db: Session, user: User, day: date) -> None:
@@ -174,7 +175,7 @@ def _d(x: date | None) -> str | None:
 
 @router.get("/predictions")
 def predictions(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    pred, _ = prediction_for(db, user)
+    pred, _, _ = prediction_for(db, user)
     st = pred.stats
     return {
         "today": _d(pred.today),
@@ -187,18 +188,20 @@ def predictions(user: User = Depends(current_user), db: Session = Depends(get_db
         "days_until_period": pred.days_until_period,
         "late_days": pred.late_days,
         "ovulation_date": _d(pred.ovulation_date),
+        "ovulation_source": pred.ovulation_source,
         "ovulation_confirmed": pred.ovulation_confirmed,
         "fertile_start": _d(pred.fertile_start),
         "fertile_end": _d(pred.fertile_end),
-        "stats": {
-            "cycle_length": st.cycle_length,
-            "cycle_length_sd": st.cycle_length_sd,
-            "period_length": st.period_length,
-            "cycle_min": st.cycle_min,
-            "cycle_max": st.cycle_max,
-            "cycles_used": st.cycles_used,
-            "irregular": st.irregular,
-        },
+        "peak_start": _d(pred.peak_start),
+        "peak_end": _d(pred.peak_end),
+        "fertility_today": pred.fertility_today,
+        "fertile_mucus_recent": pred.fertile_mucus_recent,
+        "pregnant": pred.pregnant,
+        "hormonal": pred.hormonal,
+        "calendar_rule_applied": pred.calendar_rule_applied,
+        "luteal_used": pred.luteal_used,
+        "luteal_source": pred.luteal_source,
+        "stats": asdict(st),
     }
 
 
@@ -210,7 +213,7 @@ def calendar(
     db: Session = Depends(get_db),
 ):
     _check_range(start, end)
-    pred, periods = prediction_for(db, user)
+    pred, periods, _ = prediction_for(db, user)
     markers = day_markers(spans(periods), pred, start, end, user.settings.period_length)
     logged = db.scalars(
         select(DayLog.date).where(DayLog.user_id == user.id, DayLog.date >= start, DayLog.date <= end)
@@ -222,28 +225,49 @@ def calendar(
 
 @router.get("/stats")
 def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    pred, periods = prediction_for(db, user)
-    cycles = build_cycles(spans(periods))
+    pred, periods, signals = prediction_for(db, user)
+    cycles = build_cycles(spans(periods), signals)
     logs = list(db.scalars(select(DayLog).where(DayLog.user_id == user.id)))
     sym = Counter(s for log in logs for s in (log.symptoms or []))
     moods = Counter(m for log in logs for m in (log.moods or []))
-    temps_since = pred.last_period_start or (pred.today - timedelta(days=35))
-    temps = sorted(
-        (
-            (log.date, log.temperature)
-            for log in logs
-            if log.temperature is not None and log.date >= temps_since
-        ),
-    )
+    since = pred.last_period_start or (pred.today - timedelta(days=35))
+    current = [log for log in logs if log.date >= since and log.date <= pred.today]
     return {
         "cycles": [
-            {"start": c.start.isoformat(), "length": c.length, "period_length": c.period_length}
+            {
+                "start": c.start.isoformat(),
+                "length": c.length,
+                "period_length": c.period_length,
+                "excluded": c.excluded,
+                "ovulation": _d(c.ovulation),
+                "luteal": c.luteal,
+            }
             for c in reversed(cycles)
         ],
         "symptoms": sym.most_common(),
         "moods": moods.most_common(),
-        "temperatures": [{"date": d.isoformat(), "value": t} for d, t in temps],
-        "ovulation_date": _d(pred.ovulation_date),
+        "temperatures": [
+            {"date": log.date.isoformat(), "value": log.temperature, "disturbed": bool(log.temp_disturbed)}
+            for log in sorted(current, key=lambda x: x.date)
+            if log.temperature is not None
+        ],
+        "coverline": pred.shift.coverline if pred.shift else None,
+        "cycle_start": _d(pred.last_period_start),
+        "ovulation_date": _d(pred.ovulation_date) if pred.ovulation_source != "calendar" else None,
         "ovulation_confirmed": pred.ovulation_confirmed,
         "logged_days": len(logs),
+    }
+
+
+@router.get("/insights")
+def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    pred, periods, signals = prediction_for(db, user)
+    cycles = build_cycles(spans(periods), signals)
+    rows = db.execute(
+        select(DayLog.date, DayLog.symptoms, DayLog.moods).where(DayLog.user_id == user.id)
+    ).all()
+    logs = [(d, list(s or []), list(m or [])) for d, s, m in rows]
+    return {
+        "health": [asdict(f) for f in health_findings(pred.stats, cycles, pred)],
+        "patterns": [asdict(p) for p in symptom_patterns(cycles, logs, pred)],
     }

@@ -91,6 +91,7 @@ class DayLogIn(Strict):
     energy: Literal[ENERGY] | None = None  # type: ignore[valid-type]
     mucus: Literal[MUCUS] | None = None  # type: ignore[valid-type]
     temperature: float | None = Field(default=None, ge=34.0, le=43.0, description="°C")
+    temp_disturbed: bool | None = None
     sleep_hours: float | None = Field(default=None, ge=0, le=24)
     weight: float | None = Field(default=None, ge=20, le=400, description="kg")
     sex: Literal[SEX] | None = None  # type: ignore[valid-type]
@@ -114,6 +115,7 @@ class DayLogOut(BaseModel):
     energy: str | None
     mucus: str | None
     temperature: float | None
+    temp_disturbed: bool | None
     sleep_hours: float | None
     weight: float | None
     sex: str | None
@@ -133,6 +135,7 @@ class SettingsIn(Strict):
     luteal_length: int | None = Field(default=None, ge=8, le=20)
     temp_unit: Literal["C", "F"] | None = None
     track_pill: bool | None = None
+    hormonal_contraception: bool | None = None
     onboarded: bool | None = None
     notify_time: str | None = None
     notify_period_upcoming: bool | None = None
@@ -174,6 +177,7 @@ class SettingsOut(BaseModel):
     luteal_length: int
     temp_unit: str
     track_pill: bool
+    hormonal_contraception: bool
     onboarded: bool
     notify_time: str
     notify_period_upcoming: bool

@@ -31,7 +31,7 @@ def run_once(db: Session, now: datetime | None = None) -> int:
             continue
         try:
             now_local = now.astimezone(ZoneInfo(s.timezone or "UTC"))
-            pred, _ = prediction_for(db, user, now_local.date())
+            pred, _, _ = prediction_for(db, user, now_local.date())
             logged, pill = day_state(db, user.id, now_local.date())
             for due in due_reminders(s, pred, now_local, logged, pill):
                 if deliver(db, settings, user, due):

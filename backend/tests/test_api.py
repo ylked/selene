@@ -227,3 +227,57 @@ def test_logging_bleeding_creates_and_extends_periods(client):
 
     client.put(f"/api/logs/{t}", json={"flow": "heavy", "symptoms": ["cramps"]})  # idempotent
     assert len(client.get("/api/periods").json()) == 2
+
+
+def test_insights_and_new_fields(client):
+    today = _today()
+    # 4 regular cycles with cramps on day 1-2
+    for k in range(4, 0, -1):
+        start = today - timedelta(days=28 * k + 3)
+        r = client.post(
+            "/api/periods",
+            json={"start_date": start.isoformat(), "end_date": (start + timedelta(days=4)).isoformat()},
+        )
+        assert r.status_code == 201, r.text
+        for d in (0, 1):
+            client.put(f"/api/logs/{(start + timedelta(days=d)).isoformat()}", json={"symptoms": ["cramps"]})
+    r = client.get("/api/insights")
+    assert r.status_code == 200
+    body = r.json()
+    topics = {f["topic"]: f for f in body["health"]}
+    assert topics["frequency"]["code"] == "normal" and topics["regularity"]["code"] == "regular"
+    cramps = next(p for p in body["patterns"] if p["key"] == "cramps")
+    assert cramps["anchor"] == "period" and cramps["cycles_with"] == cramps["cycles_tracked"]
+
+    # temperature flagged as disturbed round-trips and is exported
+    day = today.isoformat()
+    r = client.put(f"/api/logs/{day}", json={"temperature": 36.6, "temp_disturbed": True})
+    assert r.status_code == 200 and r.json()["temp_disturbed"] is True
+    assert client.get("/api/export").json()["logs"][-1]["temp_disturbed"] is True
+
+    # hormonal contraception hides fertility estimates
+    assert client.get("/api/predictions").json()["fertile_start"] is not None
+    assert client.put("/api/settings", json={"hormonal_contraception": True}).json()["settings"][
+        "hormonal_contraception"
+    ]
+    p = client.get("/api/predictions").json()
+    assert p["hormonal"] and p["fertile_start"] is None and p["fertility_today"] == "unknown"
+    days = client.get(
+        f"/api/calendar?from={today.isoformat()}&to={(today + timedelta(days=60)).isoformat()}"
+    ).json()["days"]
+    assert not any({"fertile", "ovulation"} & set(tags) for tags in days.values())
+
+
+def test_positive_pregnancy_test_pauses_predictions(client):
+    today = _today()
+    start = today - timedelta(days=40)
+    client.post(
+        "/api/periods",
+        json={"start_date": start.isoformat(), "end_date": (start + timedelta(days=4)).isoformat()},
+    )
+    assert client.get("/api/predictions").json()["late_days"] > 0
+    client.put(f"/api/logs/{today.isoformat()}", json={"pregnancy_test": "positive"})
+    p = client.get("/api/predictions").json()
+    assert (
+        p["pregnant"] and p["phase"] == "pregnancy" and p["late_days"] == 0 and p["next_period_start"] is None
+    )

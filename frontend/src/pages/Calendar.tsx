@@ -1,97 +1,155 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { addDays, addMonths, fmt, monthGrid, monthStart, weekdayNames } from '../dates'
-import { useCalendar, usePrediction } from '../hooks'
-import { useI18n, type MessageKey } from '../i18n'
+import { ChevronLeft, ChevronRight, History } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router'
+import type { Me } from '../api'
+import { Group, LinkRow, PageTop } from '../components/ui'
+import { addMonths, cToF, fmt, fmtLong, monthGrid, monthStart, weekdayNames } from '../dates'
+import { useCalendar, useLog, usePrediction } from '../hooks'
+import { fmtNum, useI18n, type MessageKey } from '../i18n'
 
-const TAG_LABEL: Record<string, MessageKey> = {
-  period: 'calendar.legend.period',
-  period_predicted: 'calendar.legend.predicted',
-  fertile: 'calendar.legend.fertile',
-  ovulation: 'calendar.legend.ovulation',
-  logged: 'calendar.legend.logged',
-}
-
-export default function Calendar() {
+export default function Calendar({ me }: { me: Me }) {
   const { t, locale } = useI18n()
-  const navigate = useNavigate()
   const { data: pred } = usePrediction()
   const today = pred?.today ?? new Date().toISOString().slice(0, 10)
   const [month, setMonth] = useState(() => monthStart(today))
+  const [selected, setSelected] = useState<string>(today)
   const weeks = monthGrid(month)
-  const from = addDays(month, -7)
-  const to = addDays(addMonths(month, 1), 7)
+  const from = weeks[0].find(Boolean)!
+  const last = weeks[weeks.length - 1].filter(Boolean)
+  const to = last[last.length - 1]!
   const { data } = useCalendar(from, to)
-  const days = data?.days ?? {}
-  const maxLoggable = addDays(today, 1)
+  const touch = useRef<{ x: number; y: number } | null>(null)
+
+  const go = (n: number) => {
+    const update = () => setMonth((m) => addMonths(m, n))
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(update)
+    else update()
+  }
 
   return (
     <main className="page">
-      <header className="cal-header">
-        <button type="button" className="icon-btn" aria-label={t('calendar.prev')} onClick={() => setMonth(addMonths(month, -1))}>
-          <ChevronLeft aria-hidden="true" />
-        </button>
-        <h1 aria-live="polite">{fmt(month, locale, { month: 'long', year: 'numeric' })}</h1>
-        <button type="button" className="icon-btn" aria-label={t('calendar.next')} onClick={() => setMonth(addMonths(month, 1))}>
-          <ChevronRight aria-hidden="true" />
-        </button>
-      </header>
-      {month !== monthStart(today) && (
-        <p className="center">
-          <button type="button" className="btn btn-small" onClick={() => setMonth(monthStart(today))}>
+      <PageTop title={t('calendar.title')} />
+
+      <div className="cal-nav">
+        <h2 className="cal-month" aria-live="polite">{fmt(month, locale, { month: 'long', year: 'numeric' })}</h2>
+        {month !== monthStart(today) && (
+          <button type="button" className="btn-plain" onClick={() => { setMonth(monthStart(today)); setSelected(today) }}>
             {t('calendar.today')}
           </button>
-        </p>
-      )}
+        )}
+        <button type="button" className="icon-btn" aria-label={t('calendar.prev')} onClick={() => go(-1)}>
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <button type="button" className="icon-btn" aria-label={t('calendar.next')} onClick={() => go(1)}>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </div>
 
-      <table className="cal">
-        <thead>
-          <tr>
-            {weekdayNames(locale).map((w, i) => (
-              <th key={i} scope="col">{w}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {weeks.map((week, wi) => (
-            <tr key={wi}>
-              {week.map((d, di) => {
-                if (!d) return <td key={di} />
-                const tags = days[d] ?? []
-                const label = [fmt(d, locale, { weekday: 'long', day: 'numeric', month: 'long' }), ...tags.map((x) => t(TAG_LABEL[x]))].join(', ')
-                const cls = ['cal-day', ...tags.map((x) => `is-${x}`), d === today ? 'is-today' : ''].join(' ')
-                return (
-                  <td key={di}>
-                    <button
-                      type="button"
-                      className={cls}
-                      aria-label={label}
-                      aria-current={d === today ? 'date' : undefined}
-                      disabled={d > maxLoggable}
-                      onClick={() => navigate(`/log/${d}`)}
-                    >
-                      <span>{Number(d.slice(8))}</span>
-                    </button>
-                  </td>
-                )
-              })}
+      <div
+        className="cal"
+        onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }}
+        onTouchEnd={(e) => {
+          const s = touch.current
+          touch.current = null
+          if (!s) return
+          const dx = e.changedTouches[0].clientX - s.x
+          const dy = e.changedTouches[0].clientY - s.y
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1)
+        }}
+      >
+        <table className="cal-grid-table" style={{ inlineSize: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              {weekdayNames(locale).map((w, i) => (
+                <th key={i} scope="col" className="cal-wd">{w}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {weeks.map((week, wi) => (
+              <tr key={wi}>
+                {week.map((d, di) => {
+                  if (!d) return <td key={di} />
+                  const m = data?.days[d] ?? []
+                  const cls = [
+                    'cal-day',
+                    m.includes('period') ? 'm-period' : m.includes('period_predicted') ? 'm-predicted' : '',
+                    !m.includes('period') && m.includes('ovulation') ? 'm-ovulation' : !m.includes('period') && m.includes('fertile') ? 'm-fertile' : '',
+                    d === today && 'is-today',
+                    d === selected && 'is-selected',
+                    d > today && 'is-future',
+                  ].filter(Boolean).join(' ')
+                  const label = [fmtLong(d, locale), ...m.filter((x) => x !== 'logged' && x !== 'peak').map((x) => t(`mark.${x}` as MessageKey)), m.includes('logged') ? t('calendar.legend.logged') : ''].filter(Boolean).join(', ')
+                  return (
+                    <td key={di} className="cal-cell">
+                      <button type="button" className={cls} aria-label={label} aria-pressed={d === selected} aria-current={d === today ? 'date' : undefined} onClick={() => setSelected(d)}>
+                        <span aria-hidden="true">{Number(d.slice(8))}</span>
+                        {m.includes('logged') && <span className="ld" aria-hidden="true" />}
+                      </button>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-      <ul className="legend">
-        {Object.entries(TAG_LABEL).map(([k, v]) => (
-          <li key={k}>
-            <span className={`legend-swatch is-${k}`} aria-hidden="true" />
-            {t(v)}
-          </li>
-        ))}
+      <ul className="legend" aria-label="Legend">
+        <li><span className="sw sw-period" />{t('calendar.legend.period')}</li>
+        <li><span className="sw sw-predicted" />{t('calendar.legend.predicted')}</li>
+        {!me.settings.hormonal_contraception && (
+          <>
+            <li><span className="sw sw-fertile" />{t('calendar.legend.fertile')}</li>
+            <li><span className="sw sw-ovulation" />{t('calendar.legend.ovulation')}</li>
+          </>
+        )}
+        <li><span className="sw sw-logged" />{t('calendar.legend.logged')}</li>
       </ul>
-      <p className="center">
-        <Link to="/periods" className="btn">{t('calendar.manage_periods')}</Link>
-      </p>
+
+      <DayPanel unit={me.settings.temp_unit} date={selected} markers={data?.days[selected] ?? []} today={today} confirmedOvulation={pred?.ovulation_confirmed ? pred.ovulation_date : null} />
+
+      <Group>
+        <LinkRow to="/periods" icon={<History />} title={t('calendar.manage_periods')} />
+      </Group>
     </main>
+  )
+}
+
+function DayPanel({ date, markers, today, confirmedOvulation, unit }: { unit: 'C' | 'F'; date: string; markers: string[]; today: string; confirmedOvulation: string | null }) {
+  const { t, locale } = useI18n()
+  const { data: log } = useLog(date)
+  const tags: string[] = []
+  if (log) {
+    if (log.flow) tags.push(`${t('log.flow')} · ${t(`flow.${log.flow}` as MessageKey)}`)
+    for (const s of log.symptoms) tags.push(t(`symptom.${s}` as MessageKey))
+    for (const m of log.moods) tags.push(t(`mood.${m}` as MessageKey))
+    if (log.mucus) tags.push(`${t('log.mucus')} · ${t(`mucus.${log.mucus}` as MessageKey)}`)
+    if (log.temperature) tags.push(unit === 'F' ? `${fmtNum(cToF(log.temperature), locale, 2)} °F` : `${fmtNum(log.temperature, locale, 2)} °C`)
+    if (log.ovulation_test) tags.push(`LH · ${t(`test.${log.ovulation_test}` as MessageKey)}`)
+    if (log.pregnancy_test) tags.push(`${t('log.pregnancy_test')} · ${t(`test.${log.pregnancy_test}` as MessageKey)}`)
+  }
+  const marks = markers
+    .filter((m) => m !== 'logged' && !(m === 'fertile' && markers.includes('peak')))
+    .map((m) => (m === 'ovulation' && date === confirmedOvulation ? t('mark.ovulation_confirmed') : t(`mark.${m}` as MessageKey)))
+  const canLog = date <= today
+  return (
+    <section className="card day-panel" aria-live="polite">
+      <div className="section-head" style={{ padding: 0 }}>
+        <h2 className="cap">{fmtLong(date, locale)}</h2>
+        {canLog && (
+          <Link className="btn-plain strong" to={`/log/${date}`} viewTransition>
+            {log ? t('common.edit') : t('common.add')}
+          </Link>
+        )}
+      </div>
+      {marks.length > 0 && <p className="muted small">{marks.join(' · ')}</p>}
+      {tags.length > 0 ? (
+        <ul className="tag-list">{tags.map((x) => <li key={x} className="tag">{x}</li>)}</ul>
+      ) : (
+        canLog && <p className="muted">{t('calendar.nothing')}</p>
+      )}
+      {log?.notes && <p className="small">{log.notes}</p>}
+    </section>
   )
 }

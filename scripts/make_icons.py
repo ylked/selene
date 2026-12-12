@@ -4,18 +4,22 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "frontend" / "public" / "icons"
-BG = (122, 46, 92)
-MOON = (253, 236, 226)
+TOP = (232, 100, 90)  # #e8645a
+BOTTOM = (184, 55, 48)  # darker than the #c2413a accent fill
+MOON = (255, 244, 238)
 
 
 def icon(size: int, scale: float, rounded: bool) -> Image.Image:
     s = size * 4  # supersample
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+    grad = Image.new("RGBA", (1, s))
+    for y in range(s):
+        k = y / (s - 1)
+        grad.putpixel((0, y), tuple(round(a + (b - a) * k) for a, b in zip(TOP, BOTTOM, strict=True)) + (255,))
+    img = grad.resize((s, s))
     if rounded:
-        d.rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=BG)
-    else:
-        d.rectangle([0, 0, s, s], fill=BG)
+        mask = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=255)
+        img.putalpha(mask)
     r = s * 0.30 * scale
     cx, cy = s / 2, s / 2
     moon = Image.new("L", (s, s), 0)

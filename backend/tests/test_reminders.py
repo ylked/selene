@@ -62,7 +62,8 @@ def test_period_today_and_late():
 
 
 def test_fertile_reminder_respects_setting():
-    now = datetime(2026, 2, 7, 10, 0, tzinfo=TZ)
+    # 2 cycles of history: ovulation 02-12, window widened by 2 days -> opens 02-05
+    now = datetime(2026, 2, 5, 10, 0, tzinfo=TZ)
     assert "fertile" in kinds(due_reminders(settings(), regular_pred(now.date()), now, True, True))
     assert "fertile" not in kinds(
         due_reminders(settings(notify_fertile=False), regular_pred(now.date()), now, True, True)
@@ -214,3 +215,25 @@ def test_gone_subscription_removed(db, monkeypatch):
     monkeypatch.setattr(requests, "post", lambda *a, **k: Resp())
     assert notify.send_push(db, get_settings(), user, "t", "b", "/", "x") == 0
     assert db.query(PushSubscription).count() == 0
+
+
+def test_no_fertile_reminder_with_hormonal_contraception():
+    periods = [
+        PeriodSpan(date(2026, 1, 1), date(2026, 1, 5)),
+        PeriodSpan(date(2026, 1, 29), date(2026, 2, 2)),
+    ]
+    now = datetime(2026, 2, 5, 10, 0, tzinfo=TZ)
+    pred = predict(periods, now.date(), hormonal=True)
+    assert "fertile" not in kinds(due_reminders(settings(), pred, now, True, True))
+
+
+def test_no_late_reminder_when_pregnant():
+    from app.predictions import Signals
+
+    periods = [
+        PeriodSpan(date(2026, 1, 1), date(2026, 1, 5)),
+        PeriodSpan(date(2026, 1, 29), date(2026, 2, 2)),
+    ]
+    now = datetime(2026, 2, 28, 10, 0, tzinfo=TZ)
+    pred = predict(periods, now.date(), signals=Signals(pregnancy_positive={date(2026, 2, 27)}))
+    assert kinds(due_reminders(settings(), pred, now, True, True)) & {"period_late", "period_today"} == set()

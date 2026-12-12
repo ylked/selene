@@ -19,6 +19,9 @@ const queryClient = new QueryClient({
 
 registerServiceWorker()
 
+// Native <input switch> exists in Safari only; elsewhere the same element gets a CSS-drawn switch.
+if (!('switch' in HTMLInputElement.prototype)) document.documentElement.classList.add('no-switch')
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

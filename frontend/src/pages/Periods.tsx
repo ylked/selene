@@ -1,7 +1,8 @@
-import { Pencil, Trash2 } from 'lucide-react'
+import { Droplet, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Period } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PageTop } from '../components/ui'
 import { diffDays, fmt } from '../dates'
 import { useDeletePeriod, usePeriods, usePrediction, useSavePeriod } from '../hooks'
 import { useI18n } from '../i18n'
@@ -19,34 +20,37 @@ export default function Periods() {
 
   return (
     <main className="page">
-      <h1>{t('periods.title')}</h1>
-      <p>
-        <button type="button" className="btn btn-primary" onClick={() => setEditing({ start_date: today, end_date: null })}>
-          {t('periods.add')}
-        </button>
-      </p>
+      <PageTop
+        title={t('periods.title')}
+        action={
+          <button type="button" className="icon-btn filled" aria-label={t('periods.add')} onClick={() => setEditing({ start_date: today, end_date: null })}>
+            <Plus aria-hidden="true" />
+          </button>
+        }
+      />
       {del.error && <p role="alert" className="notice notice-error">{t('common.error', { msg: del.error.message })}</p>}
       {periods && periods.length === 0 && <p className="muted">{t('periods.empty')}</p>}
-      <ul className="period-list">
-        {periods?.map((p) => (
-          <li key={p.id}>
-            <span>
-              <strong>{fmtD(p.start_date)}</strong>
-              {' – '}
-              {p.end_date ? fmtD(p.end_date) : <em>{t('periods.ongoing')}</em>}
-              {p.end_date && <span className="muted"> · {t('common.days', { n: diffDays(p.end_date, p.start_date) + 1 })}</span>}
-            </span>
-            <span className="row-actions">
+      {periods && periods.length > 0 && (
+        <div className="list">
+          {[...periods].reverse().map((p) => (
+            <div className="row" key={p.id}>
+              <span className="row-icon" aria-hidden="true"><Droplet /></span>
+              <span className="row-body">
+                <span className="row-title">{fmtD(p.start_date)}</span>
+                <span className="row-sub">
+                  {p.end_date ? `${fmtD(p.end_date)} · ${t('common.days', { n: diffDays(p.end_date, p.start_date) + 1 })}` : t('periods.ongoing')}
+                </span>
+              </span>
               <button type="button" className="icon-btn" aria-label={`${t('common.edit')} ${fmtD(p.start_date)}`} onClick={() => setEditing(p)}>
-                <Pencil aria-hidden="true" size={18} />
+                <Pencil aria-hidden="true" size={19} />
               </button>
               <button type="button" className="icon-btn" aria-label={`${t('common.delete')} ${fmtD(p.start_date)}`} onClick={() => setDeleting(p)}>
-                <Trash2 aria-hidden="true" size={18} />
+                <Trash2 aria-hidden="true" size={19} />
               </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+            </div>
+          ))}
+        </div>
+      )}
 
       <ConfirmDialog
         open={editing !== null}
@@ -61,7 +65,7 @@ export default function Periods() {
           setEditing(null)
         }}
       >
-        <div className="stack">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field">
             <label htmlFor="p-start">{t('periods.start')}</label>
             <input id="p-start" type="date" required max={today} value={editing?.start_date ?? ''}

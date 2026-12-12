@@ -7,10 +7,20 @@ It is an alternative to Flow or Clue that keeps your health data on your own ser
 
 - **Periods & daily log**: bleeding (logging it updates periods automatically), 17 symptoms, moods, energy,
   cervical mucus, basal body temperature, sleep, weight, sex, ovulation and pregnancy tests, contraceptive pill, notes.
-- **Predictions**: next period with a range, fertile window, and ovulation estimate (average of the last 6 cycles plus
-  the luteal phase). A basal temperature shift ("3 over 6" rule) confirms ovulation. Irregular cycles are flagged.
-- **Calendar** with actual and predicted periods, the fertile window and ovulation. **Insights**: cycle history,
-  temperature curve, and most frequent symptoms and moods, each with a table view.
+- **Predictions** (rules and sources in `backend/app/predictions.py` and the in-app "How predictions work" page):
+  - next period from the mean of the last 6 cycles, with a range from your own variability; cycles that look like a
+    missed or extra entry (over 1.6× or under 0.6× the median) are shown but not counted;
+  - fertile window = the 6 days ending on ovulation (Wilcox 1995) plus the day after, widened by your cycle
+    variability when only the calendar is known; most fertile days = ovulation −2 to ovulation;
+  - evidence beats the calendar: a temperature shift (Sensiplan 3-over-6 rule, ignoring readings flagged as unusual)
+    confirms ovulation, a positive LH test moves it, fertile-type mucus marks you as fertile; your personal luteal
+    phase is learned from confirmed ovulations;
+  - "avoid pregnancy" adds the WHO calendar rule (shortest − 18 / longest − 11) once 6 cycles are logged;
+  - hormonal contraception hides fertility estimates; a positive pregnancy test pauses predictions.
+- **Calendar** with actual and predicted periods, the fertile window and ovulation, and a summary of the selected day.
+  **Insights**: FIGO 2018 cycle-health checks (frequency, regularity, duration, absent periods), personal symptom
+  and mood patterns ("k of n cycles"), cycle lengths against the normal 24–38 day band, temperature curve with
+  cover line, each chart with a table view.
 - **Reminders** by Web Push (iOS 16.4+ once added to the Home Screen): period coming, late period, fertile window,
   pill, daily check-in. Optional discreet mode and an e-mail fallback.
 - **Your data**: JSON/CSV export, import, and complete account deletion. French and English, light and dark themes.

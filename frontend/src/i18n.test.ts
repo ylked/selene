@@ -25,3 +25,24 @@ describe('i18n', () => {
     expect(translate('en', 'nope' as MessageKey)).toBe('nope')
   })
 })
+
+describe('message keys used with dynamic suffixes', () => {
+  const findings: Record<string, string[]> = {
+    frequency: ['normal', 'frequent', 'infrequent'],
+    regularity: ['regular', 'borderline', 'irregular'],
+    duration: ['normal', 'prolonged'],
+    absent: ['absent'],
+  }
+  const keys = [
+    ...Object.entries(findings).flatMap(([topic, codes]) => codes.flatMap((c) => [`finding.${topic}.${c}`, `finding.${topic}.${c}.text`])),
+    ...['period', 'premenstrual', 'cycle'].flatMap((a) => [`pattern.${a}`, `pattern.${a}_one`]),
+    ...['low', 'high', 'peak', 'unknown'].map((f) => `fertility.${f}`),
+    ...['none', 'period', 'follicular', 'fertile', 'ovulation', 'luteal', 'pregnancy', 'hormonal'].map((p) => `phase.${p}`),
+    ...['calendar', 'lh_test', 'temperature'].map((s) => `ovsrc.${s}`),
+    ...['period', 'period_predicted', 'fertile', 'peak', 'ovulation'].map((m) => `mark.${m}`),
+  ]
+  it.each(keys)('%s exists in both languages', (k) => {
+    expect(messages.en).toHaveProperty([k])
+    expect(messages.fr).toHaveProperty([k])
+  })
+})

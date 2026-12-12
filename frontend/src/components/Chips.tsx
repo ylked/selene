@@ -3,6 +3,7 @@ import { useI18n, type MessageKey } from '../i18n'
 
 type Props<V extends string> = {
   legend: string
+  className?: string
   options: readonly V[]
   prefix: string
   name: string
@@ -10,12 +11,12 @@ type Props<V extends string> = {
 
 /** Multi-select: native checkboxes styled as chips. */
 export function ChipGroup<V extends string>({
-  legend, options, prefix, name, value, onChange,
+  legend, options, prefix, name, value, onChange, className,
 }: Props<V> & { value: string[]; onChange: (v: string[]) => void }) {
   const { t } = useI18n()
   const id = useId()
   return (
-    <fieldset className="chips">
+    <fieldset className={`chips ${className ?? ''}`}>
       <legend>{legend}</legend>
       <div className="chip-list">
         {options.map((o) => (
@@ -38,13 +39,13 @@ export function ChipGroup<V extends string>({
 
 /** Single-select: native radios styled as chips, with an explicit "none" choice. */
 export function RadioChips<V extends string>({
-  legend, options, prefix, name, value, onChange, allowNone = true,
+  legend, options, prefix, name, value, onChange, allowNone = true, className,
 }: Props<V> & { value: string | null; onChange: (v: V | null) => void; allowNone?: boolean }) {
   const { t } = useI18n()
   const id = useId()
   const all: (V | null)[] = allowNone ? [null, ...options] : [...options]
   return (
-    <fieldset className="chips">
+    <fieldset className={`chips ${className ?? ''}`}>
       <legend>{legend}</legend>
       <div className="chip-list">
         {all.map((o) => (

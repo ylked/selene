@@ -51,6 +51,7 @@ export type Settings = {
   luteal_length: number
   temp_unit: 'C' | 'F'
   track_pill: boolean
+  hormonal_contraception: boolean
   onboarded: boolean
   notify_time: string
   notify_period_upcoming: boolean
@@ -76,6 +77,7 @@ export type DayLog = {
   energy: string | null
   mucus: string | null
   temperature: number | null
+  temp_disturbed: boolean | null
   sleep_hours: number | null
   weight: number | null
   sex: string | null
@@ -87,10 +89,27 @@ export type DayLog = {
 
 export type DayLogOut = DayLog & { date: string }
 
+export type CycleStats = {
+  cycle_length: number
+  cycle_length_sd: number | null
+  period_length: number
+  cycle_min: number | null
+  cycle_max: number | null
+  variation: number | null
+  cycles_used: number
+  cycles_total: number
+  excluded: number
+  luteal_length: number | null
+  luteal_cycles: number
+  irregular: boolean
+}
+
+export type Phase = 'none' | 'period' | 'follicular' | 'fertile' | 'ovulation' | 'luteal' | 'pregnancy' | 'hormonal'
+
 export type Prediction = {
   today: string
   cycle_day: number | null
-  phase: 'none' | 'period' | 'follicular' | 'fertile' | 'ovulation' | 'luteal'
+  phase: Phase
   period_ongoing: boolean
   last_period_start: string | null
   next_period_start: string | null
@@ -98,31 +117,63 @@ export type Prediction = {
   days_until_period: number | null
   late_days: number
   ovulation_date: string | null
+  ovulation_source: 'temperature' | 'lh_test' | 'calendar' | null
   ovulation_confirmed: boolean
   fertile_start: string | null
   fertile_end: string | null
-  stats: {
-    cycle_length: number
-    cycle_length_sd: number | null
-    period_length: number
-    cycle_min: number | null
-    cycle_max: number | null
-    cycles_used: number
-    irregular: boolean
-  }
+  peak_start: string | null
+  peak_end: string | null
+  fertility_today: 'low' | 'high' | 'peak' | 'unknown'
+  fertile_mucus_recent: boolean
+  pregnant: boolean
+  hormonal: boolean
+  calendar_rule_applied: boolean
+  luteal_used: number
+  luteal_source: 'personal' | 'default'
+  stats: CycleStats
 }
 
 export type CalendarDays = { days: Record<string, string[]> }
 
 export type Stats = {
-  cycles: { start: string; length: number | null; period_length: number | null }[]
+  cycles: {
+    start: string
+    length: number | null
+    period_length: number | null
+    excluded: boolean
+    ovulation: string | null
+    luteal: number | null
+  }[]
   symptoms: [string, number][]
   moods: [string, number][]
-  temperatures: { date: string; value: number }[]
+  temperatures: { date: string; value: number; disturbed: boolean }[]
+  coverline: number | null
+  cycle_start: string | null
   ovulation_date: string | null
   ovulation_confirmed: boolean
   logged_days: number
 }
+
+export type Finding = {
+  topic: 'frequency' | 'regularity' | 'duration' | 'absent'
+  status: 'normal' | 'borderline' | 'attention'
+  code: string
+  value: number | null
+  cycles: number
+}
+
+export type Pattern = {
+  kind: 'symptom' | 'mood'
+  key: string
+  anchor: 'period' | 'premenstrual' | 'cycle'
+  lo: number
+  hi: number
+  cycles_with: number
+  cycles_tracked: number
+  upcoming: boolean
+}
+
+export type Insights = { health: Finding[]; patterns: Pattern[] }
 
 export const FLOW = ['spotting', 'light', 'medium', 'heavy'] as const
 export const SYMPTOMS = [
@@ -141,6 +192,6 @@ export const OVULATION_TEST = ['negative', 'positive'] as const
 export const PREGNANCY_TEST = ['negative', 'positive', 'faint'] as const
 
 export const emptyLog = (): DayLog => ({
-  flow: null, symptoms: [], moods: [], energy: null, mucus: null, temperature: null, sleep_hours: null,
+  flow: null, symptoms: [], moods: [], energy: null, mucus: null, temperature: null, temp_disturbed: null, sleep_hours: null,
   weight: null, sex: null, ovulation_test: null, pregnancy_test: null, pill_taken: null, notes: null,
 })

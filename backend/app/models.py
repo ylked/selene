@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -66,6 +67,7 @@ class UserSettings(Base):
     luteal_length: Mapped[int] = mapped_column(Integer, default=14)
     temp_unit: Mapped[str] = mapped_column(String(1), default="C")
     track_pill: Mapped[bool] = mapped_column(Boolean, default=False)
+    hormonal_contraception: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
 
     notify_time: Mapped[str] = mapped_column(String(5), default="09:00")
@@ -107,6 +109,7 @@ class DayLog(Base):
     energy: Mapped[str | None] = mapped_column(String(16))
     mucus: Mapped[str | None] = mapped_column(String(16))
     temperature: Mapped[float | None] = mapped_column(Float)  # always stored in °C
+    temp_disturbed: Mapped[bool | None] = mapped_column(Boolean)  # illness, alcohol, late/short sleep...
     sleep_hours: Mapped[float | None] = mapped_column(Float)
     weight: Mapped[float | None] = mapped_column(Float)
     sex: Mapped[str | None] = mapped_column(String(16))

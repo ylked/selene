@@ -71,3 +71,11 @@ export function weekdayNames(locale: string): string[] {
 
 export const cToF = (c: number) => Math.round((c * 9) / 5 * 100 + 3200) / 100
 export const fToC = (f: number) => Math.round(((f - 32) * 5) / 9 * 100) / 100
+
+/** "12 – 18 Dec", collapsing the shared month like native apps do. */
+export function fmtRange(a: string, b: string, locale: string): string {
+  const f = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return a === b ? f.format(parseISO(a)) : f.formatRange(parseISO(a), parseISO(b))
+}
+
+export const fmtDay = (d: string, locale: string) => fmt(d, locale, { weekday: 'short', day: 'numeric', month: 'short' })

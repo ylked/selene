@@ -1,0 +1,204 @@
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+from app.service import user_today
+
+
+def _today() -> date:
+    # default user timezone
+    return user_today(SimpleNamespace(timezone="Europe/Zurich"))
+
+
+def test_health(anon):
+    r = anon.get("/api/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+
+
+def test_me_and_defaults(client):
+    r = client.get("/api/me")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["email"] == "alice@example.test"
+    assert body["settings"]["cycle_length"] == 28
+    assert body["settings"]["onboarded"] is False
+    assert body["email_available"] is False
+
+
+def test_update_settings(client):
+    r = client.put("/api/settings", json={"cycle_length": 31, "timezone": "Europe/Paris", "locale": "fr"})
+    assert r.status_code == 200
+    s = r.json()["settings"]
+    assert (s["cycle_length"], s["timezone"], s["locale"]) == (31, "Europe/Paris", "fr")
+
+
+def test_settings_validation(client):
+    assert client.put("/api/settings", json={"cycle_length": 5}).status_code == 422
+    assert client.put("/api/settings", json={"timezone": "Mars/Olympus"}).status_code == 422
+    assert client.put("/api/settings", json={"pill_time": "25:00"}).status_code == 422
+    assert client.put("/api/settings", json={"unknown_field": 1}).status_code == 422
+
+
+def test_period_crud_and_predictions(client):
+    t = _today()
+    first = client.post(
+        "/api/periods",
+        json={"start_date": str(t - timedelta(days=40)), "end_date": str(t - timedelta(days=36))},
+    )
+    assert first.status_code == 201
+    r = client.post("/api/periods", json={"start_date": str(t - timedelta(days=10))})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    periods = client.get("/api/periods").json()
+    assert [p["start_date"] for p in periods] == [str(t - timedelta(days=10)), str(t - timedelta(days=40))]
+
+    pred = client.get("/api/predictions").json()
+    assert pred["cycle_day"] == 11
+    assert pred["stats"]["cycle_length"] == 30
+    assert pred["next_period_start"] == str(t + timedelta(days=20))
+
+    r = client.put(
+        f"/api/periods/{pid}",
+        json={"start_date": str(t - timedelta(days=10)), "end_date": str(t - timedelta(days=6))},
+    )
+    assert r.status_code == 200 and r.json()["end_date"] == str(t - timedelta(days=6))
+    assert client.delete(f"/api/periods/{pid}").status_code == 204
+    assert len(client.get("/api/periods").json()) == 1
+
+
+def test_period_overlap_and_validation(client):
+    t = _today()
+    client.post(
+        "/api/periods",
+        json={"start_date": str(t - timedelta(days=10)), "end_date": str(t - timedelta(days=6))},
+    )
+    r = client.post("/api/periods", json={"start_date": str(t - timedelta(days=8))})
+    assert r.status_code == 409
+    r = client.post(
+        "/api/periods",
+        json={"start_date": str(t - timedelta(days=3)), "end_date": str(t - timedelta(days=5))},
+    )
+    assert r.status_code == 422
+    r = client.post("/api/periods", json={"start_date": str(t + timedelta(days=30))})
+    assert r.status_code == 422
+
+
+def test_new_period_closes_open_one(client):
+    t = _today()
+    client.post("/api/periods", json={"start_date": str(t - timedelta(days=30))})
+    client.post("/api/periods", json={"start_date": str(t - timedelta(days=2))})
+    old = [p for p in client.get("/api/periods").json() if p["start_date"] == str(t - timedelta(days=30))][0]
+    assert old["end_date"] == str(t - timedelta(days=26))  # default period length 5
+
+
+def test_day_log_roundtrip(client):
+    t = _today()
+    payload = {
+        "flow": "medium",
+        "symptoms": ["cramps", "headache", "cramps"],
+        "moods": ["calm"],
+        "temperature": 36.55,
+        "mucus": "egg_white",
+        "notes": "<script>alert(1)</script>",
+    }
+    r = client.put(f"/api/logs/{t}", json=payload)
+    assert r.status_code == 200
+    got = client.get(f"/api/logs/{t}").json()
+    assert got["symptoms"] == ["cramps", "headache"]
+    assert got["notes"] == "<script>alert(1)</script>"  # stored as data, rendered as text by the UI
+    lst = client.get("/api/logs", params={"from": str(t - timedelta(days=3)), "to": str(t)}).json()
+    assert len(lst) == 1
+    assert client.delete(f"/api/logs/{t}").status_code == 204
+    assert client.get(f"/api/logs/{t}").json() is None
+
+
+def test_day_log_validation(client):
+    t = _today()
+    assert client.put(f"/api/logs/{t}", json={"flow": "torrential"}).status_code == 422
+    assert client.put(f"/api/logs/{t}", json={"symptoms": ["telepathy"]}).status_code == 422
+    assert client.put(f"/api/logs/{t}", json={"temperature": 50}).status_code == 422
+    assert client.put(f"/api/logs/{t}", json={"notes": "x" * 2001}).status_code == 422
+    assert client.put(f"/api/logs/{t + timedelta(days=5)}", json={}).status_code == 422
+    assert client.put("/api/logs/not-a-date", json={}).status_code == 422
+
+
+def test_log_range_limit(client):
+    assert client.get("/api/logs", params={"from": "2020-01-01", "to": "2026-01-01"}).status_code == 422
+    assert client.get("/api/logs", params={"from": "2026-02-01", "to": "2026-01-01"}).status_code == 422
+
+
+def test_calendar_and_stats(client):
+    t = _today()
+    for back in (60, 32, 4):
+        client.post(
+            "/api/periods",
+            json={"start_date": str(t - timedelta(days=back)), "end_date": str(t - timedelta(days=back - 4))},
+        )
+    client.put(f"/api/logs/{t}", json={"symptoms": ["bloating"], "temperature": 36.6})
+    cal = client.get(
+        "/api/calendar", params={"from": str(t - timedelta(days=5)), "to": str(t + timedelta(days=40))}
+    ).json()
+    assert "period" in cal["days"][str(t - timedelta(days=4))]
+    assert "logged" in cal["days"][str(t)]
+    assert any("period_predicted" in tags for tags in cal["days"].values())
+    st = client.get("/api/stats").json()
+    assert [c["length"] for c in st["cycles"]] == [None, 28, 28]
+    assert st["symptoms"] == [["bloating", 1]]
+    assert st["temperatures"][0]["value"] == 36.6
+
+
+def test_export_import_roundtrip(client, app):
+    from .conftest import login_as
+
+    t = _today()
+    client.post(
+        "/api/periods",
+        json={"start_date": str(t - timedelta(days=20)), "end_date": str(t - timedelta(days=16))},
+    )
+    client.put(f"/api/logs/{t}", json={"flow": "light", "symptoms": ["acne"], "notes": "=cmd|calc"})
+    exported = client.get("/api/export").json()
+    assert exported["app"] == "selene" and len(exported["logs"]) == 1
+
+    csv = client.get("/api/export", params={"format": "csv"}).text
+    assert "'=cmd|calc" in csv  # formula injection neutralised
+
+    bob = login_as(app, "bob")
+    r = bob.post("/api/import", json=exported)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"periods_added": 1, "logs_imported": 1}
+    assert bob.get(f"/api/logs/{t}").json()["symptoms"] == ["acne"]
+    # importing twice does not duplicate periods
+    assert bob.post("/api/import", json=exported).json()["periods_added"] == 0
+
+
+def test_import_rejects_garbage(client):
+    assert client.post("/api/import", json={"app": "other"}).status_code == 422
+    bad = {"app": "selene", "version": 1, "periods": [], "logs": [{"date": "2026-01-01", "flow": "lava"}]}
+    assert client.post("/api/import", json=bad).status_code == 422
+
+
+def test_delete_account(client):
+    t = _today()
+    client.put(f"/api/logs/{t}", json={"flow": "light"})
+    assert client.delete("/api/account").status_code == 422
+    r = client.delete("/api/account", params={"confirm": "DELETE"})
+    assert r.status_code == 204
+    assert "Clear-Site-Data" in r.headers
+    assert client.get("/api/me").status_code == 401
+
+
+def test_logout(client):
+    r = client.post("/api/auth/logout")
+    assert r.status_code == 204
+    assert r.headers["Clear-Site-Data"] == '"cookies", "storage", "cache"'
+    assert client.get("/api/me").status_code == 401
+
+
+def test_spa_fallback_and_static(anon):
+    r = anon.get("/calendar")
+    assert r.status_code == 200 and "Selene" in r.text
+    assert r.headers["cache-control"] == "no-cache"
+    r = anon.get("/assets/app-abc123.js")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    assert anon.get("/assets/missing.js").status_code == 404
+    assert anon.get("/api/nope").status_code == 404

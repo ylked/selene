@@ -155,7 +155,7 @@ def test_export_import_roundtrip(client, app):
         "/api/periods",
         json={"start_date": str(t - timedelta(days=20)), "end_date": str(t - timedelta(days=16))},
     )
-    client.put(f"/api/logs/{t}", json={"flow": "light", "symptoms": ["acne"], "notes": "=cmd|calc"})
+    client.put(f"/api/logs/{t}", json={"flow": "spotting", "symptoms": ["acne"], "notes": "=cmd|calc"})
     exported = client.get("/api/export").json()
     assert exported["app"] == "selene" and len(exported["logs"]) == 1
 
@@ -202,3 +202,28 @@ def test_spa_fallback_and_static(anon):
     assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
     assert anon.get("/assets/missing.js").status_code == 404
     assert anon.get("/api/nope").status_code == 404
+
+
+def test_logging_bleeding_creates_and_extends_periods(client):
+    t = _today()
+    past = t - timedelta(days=30)
+    client.put(f"/api/logs/{past}", json={"flow": "medium"})
+    periods = client.get("/api/periods").json()
+    assert periods == [{"id": periods[0]["id"], "start_date": str(past), "end_date": str(past)}]
+
+    client.put(f"/api/logs/{past + timedelta(days=1)}", json={"flow": "light"})
+    client.put(f"/api/logs/{past - timedelta(days=1)}", json={"flow": "heavy"})
+    p = client.get("/api/periods").json()[0]
+    assert (p["start_date"], p["end_date"]) == (str(past - timedelta(days=1)), str(past + timedelta(days=1)))
+
+    client.put(f"/api/logs/{past + timedelta(days=4)}", json={"flow": "spotting"})  # spotting: no change
+    assert len(client.get("/api/periods").json()) == 1
+
+    client.put(f"/api/logs/{t}", json={"flow": "medium"})
+    periods = client.get("/api/periods").json()
+    assert len(periods) == 2
+    assert periods[0] == {"id": periods[0]["id"], "start_date": str(t), "end_date": None}
+    assert client.get("/api/predictions").json()["period_ongoing"] is True
+
+    client.put(f"/api/logs/{t}", json={"flow": "heavy", "symptoms": ["cramps"]})  # idempotent
+    assert len(client.get("/api/periods").json()) == 2

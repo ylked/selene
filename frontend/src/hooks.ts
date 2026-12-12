@@ -6,7 +6,11 @@ export const usePrediction = () => useQuery({ queryKey: ['predictions'], queryFn
 export const usePeriods = () => useQuery({ queryKey: ['periods'], queryFn: () => api.get<Period[]>('/api/periods') })
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/api/stats') })
 export const useLog = (date: string) =>
-  useQuery({ queryKey: ['log', date], queryFn: () => api.get<DayLogOut | null>(`/api/logs/${date}`) })
+  useQuery({
+    queryKey: ['log', date],
+    queryFn: () => api.get<DayLogOut | null>(`/api/logs/${date}`),
+    enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
+  })
 export const useCalendar = (from: string, to: string) =>
   useQuery({
     queryKey: ['calendar', from, to],

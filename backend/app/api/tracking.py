@@ -19,6 +19,35 @@ from ..service import prediction_for, spans, user_today
 router = APIRouter(prefix="/api", tags=["tracking"])
 
 MAX_RANGE_DAYS = 400
+BLEEDING = ("light", "medium", "heavy")  # spotting alone never starts a period
+OPEN_PERIOD_DAYS = 10
+
+
+def sync_period_from_flow(db: Session, user: User, day: date) -> None:
+    """Keep periods consistent with logged bleeding: extend a period that touches `day`,
+    otherwise start a new one there."""
+    periods = list(db.scalars(select(Period).where(Period.user_id == user.id).order_by(Period.start_date)))
+    for p in periods:
+        end = p.end_date or (p.start_date + timedelta(days=OPEN_PERIOD_DAYS - 1))
+        if p.start_date <= day <= end:
+            return  # already inside a period
+    for p in periods:
+        if p.end_date is not None and timedelta(days=1) <= day - p.end_date <= timedelta(days=2):
+            p.end_date = day  # bleeding continues the period
+            return
+        if timedelta(days=1) <= p.start_date - day <= timedelta(days=2):
+            p.start_date = day  # period actually started earlier
+            return
+    today = user_today(user.settings)
+    for p in periods:  # close an earlier open period, as when starting one explicitly
+        if p.end_date is None and p.start_date < day:
+            p.end_date = min(
+                p.start_date + timedelta(days=user.settings.period_length - 1), day - timedelta(days=1)
+            )
+    # recent bleeding opens a period that is still ongoing; past bleeding is a one-day period to extend
+    end = None if day >= today - timedelta(days=1) else day
+    db.add(Period(user_id=user.id, start_date=day, end_date=end))
+    db.flush()
 
 
 def _check_range(start: date, end: date) -> None:
@@ -123,6 +152,8 @@ def put_log(day: date, data: DayLogIn, user: User = Depends(current_user), db: S
         db.add(log)
     for k, v in data.model_dump().items():
         setattr(log, k, v)
+    if data.flow in BLEEDING:
+        sync_period_from_flow(db, user, day)
     db.commit()
     return log
 

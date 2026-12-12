@@ -35,10 +35,9 @@ export default function Settings({ me }: { me: Me }) {
 
   return (
     <main className="page settings">
-      <h1>{t('settings.title')}</h1>
+      <h1 id="settings-title">{t('settings.title')}</h1>
 
-      <form onSubmit={submit} className="stack" aria-labelledby="prefs-title">
-        <h2 id="prefs-title" className="visually-hidden">{t('settings.title')}</h2>
+      <form onSubmit={submit} className="stack" aria-labelledby="settings-title">
 
         <fieldset className="panel stack">
           <legend>{t('settings.appearance')}</legend>

@@ -281,3 +281,38 @@ def test_positive_pregnancy_test_pauses_predictions(client):
     assert (
         p["pregnant"] and p["phase"] == "pregnancy" and p["late_days"] == 0 and p["next_period_start"] is None
     )
+
+
+def test_period_end_can_be_undone(client):
+    today = _today()
+    start = (today - timedelta(days=2)).isoformat()
+    pid = client.post("/api/periods", json={"start_date": start}).json()["id"]
+    assert (
+        client.put(
+            f"/api/periods/{pid}", json={"start_date": start, "end_date": today.isoformat()}
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/predictions").json()["period_ongoing"] is True  # ends today: still a period day
+    r = client.put(f"/api/periods/{pid}", json={"start_date": start, "end_date": None})
+    assert r.status_code == 200 and r.json()["end_date"] is None
+    assert client.get("/api/predictions").json()["period_ongoing"] is True
+
+
+def test_upsert_user_survives_concurrent_creation(app):
+    from app.auth import upsert_user
+    from app.db import get_sessionmaker
+    from app.models import User
+
+    sm = get_sessionmaker()
+    with sm() as a, sm() as b:
+        upsert_user(a, "race-sub", None, "A", "fr")
+        a.commit()
+        # b looked the user up before a's insert was visible: its first lookup finds nothing
+        real = b.scalar
+        calls = []
+        b.scalar = lambda *args, **kw: calls.append(1) or (None if len(calls) == 1 else real(*args, **kw))
+        u = upsert_user(b, "race-sub", None, "B", "fr")
+        b.commit()
+        assert u.sub == "race-sub"
+        assert b.query(User).filter_by(sub="race-sub").count() == 1

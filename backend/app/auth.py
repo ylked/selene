@@ -11,6 +11,7 @@ from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import Settings, get_settings
@@ -57,6 +58,11 @@ def upsert_user(db: Session, sub: str, email: str | None, name: str | None, loca
         user = User(sub=sub, email=email, name=name)
         user.settings = UserSettings(locale=locale if locale in ("fr", "en") else "fr")
         db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:  # a concurrent first request created the same user: use that one
+            db.rollback()
+            user = db.scalars(select(User).where(User.sub == sub)).one()
     else:
         user.email, user.name = email or user.email, name or user.name
     user.last_login = datetime.now(UTC)

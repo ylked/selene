@@ -71,11 +71,19 @@ export default function Periods() {
             <input id="p-start" type="date" required max={today} value={editing?.start_date ?? ''}
               onChange={(e) => setEditing((x) => ({ ...x, start_date: e.target.value }))} />
           </div>
-          <div className="field">
-            <label htmlFor="p-end">{t('periods.end')} <span className="muted">({t('common.optional')})</span></label>
-            <input id="p-end" type="date" min={editing?.start_date} max={today} value={editing?.end_date ?? ''}
-              onChange={(e) => setEditing((x) => ({ ...x, end_date: e.target.value || null }))} />
+          {/* a switch, because a native date field cannot be emptied on iOS */}
+          <div className="inline-row">
+            <label htmlFor="p-ongoing">{t('periods.ongoing_switch')}</label>
+            <input id="p-ongoing" type="checkbox" role="switch" {...({ switch: '' } as object)} checked={!editing?.end_date}
+              onChange={(e) => setEditing((x) => ({ ...x, end_date: e.target.checked ? null : (x?.start_date && x.start_date > today ? x.start_date : today) }))} />
           </div>
+          {editing?.end_date && (
+            <div className="field">
+              <label htmlFor="p-end">{t('periods.end')}</label>
+              <input id="p-end" type="date" required min={editing.start_date} max={today} value={editing.end_date}
+                onChange={(e) => e.target.value && setEditing((x) => ({ ...x, end_date: e.target.value }))} />
+            </div>
+          )}
         </div>
       </ConfirmDialog>
       {save.error && <p role="alert" className="notice notice-error">{t('common.error', { msg: save.error.message })}</p>}

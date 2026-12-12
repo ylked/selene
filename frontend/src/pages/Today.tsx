@@ -1,10 +1,10 @@
-import { Baby, BookOpen, CalendarPlus, CircleCheck, Droplet, Info, Pencil, Pill, Sparkles, Thermometer, TriangleAlert } from 'lucide-react'
+import { Undo2, Baby, BookOpen, CalendarPlus, CircleCheck, Droplet, Info, Pencil, Pill, Sparkles, Thermometer, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import type { DayLogOut, Me, Prediction } from '../api'
 import { CycleRing } from '../components/CycleRing'
 import { Group, LinkRow, PageSkeleton, PageTop, Row } from '../components/ui'
 import { addDays, cToF, fmtDay, fmtLong, fmtRange, fmt } from '../dates'
-import { useCalendar, useInsights, useLog, usePeriods, usePrediction, useSavePeriod } from '../hooks'
+import { useCalendar, useDeletePeriod, useInsights, useLog, usePeriods, usePrediction, useSavePeriod } from '../hooks'
 import { fmtNum, useI18n, type MessageKey, type T } from '../i18n'
 
 export default function Today({ me }: { me: Me }) {
@@ -15,18 +15,24 @@ export default function Today({ me }: { me: Me }) {
   const { data: log } = useLog(today ?? '')
   const { data: insights } = useInsights()
   const savePeriod = useSavePeriod()
+  const deletePeriod = useDeletePeriod()
 
   if (error) return <main className="page"><p role="alert" className="notice notice-error">{t('common.error', { msg: error.message })}</p></main>
   if (!pred || !today) return <PageSkeleton />
 
-  const open = periods?.find((p) => p.start_date <= today && (p.end_date === null || p.end_date >= today))
-  const ending = pred.period_ongoing && open
+  // a period still waiting for its end date (open periods count as ongoing for 10 days)
+  const open = pred.period_ongoing ? periods?.find((p) => p.start_date <= today && p.end_date === null) : undefined
+  const ending = !!open
+  // one-tap undo for the hero button: ended today or yesterday by mistake, or started today by mistake
+  const yesterday = addDays(today, -1)
+  const recentlyEnded = !open ? periods?.findLast((p) => p.end_date === today || p.end_date === yesterday) : undefined
+  const startedToday = open && open.start_date === today ? open : undefined
   const goal = me.settings.goal
   const fertilityShown = !pred.hormonal && !pred.pregnant && pred.fertility_today !== 'unknown'
   const upcoming = insights?.patterns.filter((p) => p.upcoming) ?? []
 
   async function togglePeriod() {
-    if (ending) await savePeriod.mutateAsync({ id: open!.id, start_date: open!.start_date, end_date: today! })
+    if (open) await savePeriod.mutateAsync({ id: open.id, start_date: open.start_date, end_date: today! })
     else await savePeriod.mutateAsync({ start_date: today!, end_date: null })
   }
 
@@ -45,16 +51,33 @@ export default function Today({ me }: { me: Me }) {
           {fertilityShown && pred.phase !== 'period' && <FertilityPill level={pred.fertility_today} t={t} />}
         </div>
         <div className="actions" style={{ inlineSize: '100%' }}>
-          <button type="button" className="btn btn-primary" onClick={togglePeriod} disabled={savePeriod.isPending}>
-            <Droplet aria-hidden="true" />
-            {ending ? t('today.period_ended') : t('today.period_started')}
-          </button>
+          {recentlyEnded ? (
+            // just ended: the main action becomes the undo (a new period cannot start the day after anyway)
+            <button type="button" className="btn btn-primary" disabled={savePeriod.isPending}
+              onClick={() => savePeriod.mutate({ id: recentlyEnded.id, start_date: recentlyEnded.start_date, end_date: null })}>
+              <Undo2 aria-hidden="true" />
+              {t('today.undo_end')}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={togglePeriod} disabled={savePeriod.isPending}>
+              <Droplet aria-hidden="true" />
+              {ending ? t('today.period_ended') : t('today.period_started')}
+            </button>
+          )}
           <Link className="btn btn-tinted" to={`/log/${today}`} viewTransition>
             {log ? <Pencil aria-hidden="true" /> : <CalendarPlus aria-hidden="true" />}
             {log ? t('today.edit_today') : t('today.log_today')}
           </Link>
         </div>
-        {savePeriod.error && <p role="alert" className="notice notice-error">{t('common.error', { msg: savePeriod.error.message })}</p>}
+        {recentlyEnded && <p className="hint" role="status">{t('today.ended_on', { d: fmtDay(recentlyEnded.end_date!, locale) })}</p>}
+        {startedToday && (
+          <button type="button" className="btn-plain" disabled={deletePeriod.isPending} onClick={() => deletePeriod.mutate(startedToday.id)}>
+            {t('today.undo_start')}
+          </button>
+        )}
+        {(savePeriod.error || deletePeriod.error) && (
+          <p role="alert" className="notice notice-error">{t('common.error', { msg: (savePeriod.error ?? deletePeriod.error)!.message })}</p>
+        )}
       </div>
 
       {pred.pregnant && (

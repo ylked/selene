@@ -37,6 +37,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   del: <T = void>(path: string) => request<T>('DELETE', path),
 }
 
@@ -53,6 +54,7 @@ export type Settings = {
   track_pill: boolean
   hormonal_contraception: boolean
   onboarded: boolean
+  tracks_cycle: boolean
   notify_time: string
   notify_period_upcoming: boolean
   period_upcoming_days: number
@@ -67,6 +69,14 @@ export type Settings = {
 }
 
 export type Me = { id: string; email: string | null; name: string | null; settings: Settings; email_available: boolean }
+
+export type SharedSettings = Pick<Settings, 'goal' | 'cycle_length' | 'period_length' | 'temp_unit' | 'track_pill' | 'hormonal_contraception'>
+
+export type ShareReceived = { id: string; owner_id: string; name: string; notify: boolean; since: string | null; settings: SharedSettings }
+export type ShareGiven =
+  | { id: string; pending: true; expires_at: string }
+  | { id: string; pending: false; name: string; email: string | null; since: string | null }
+export type Shares = { given: ShareGiven[]; received: ShareReceived[] }
 
 export type Period = { id: string; start_date: string; end_date: string | null }
 

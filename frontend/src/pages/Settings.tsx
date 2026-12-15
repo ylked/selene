@@ -6,6 +6,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api, type Me, type Settings as S } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { SharingSection } from '../components/Sharing'
 import { ButtonRow, Group, LinkRow, PageTop, Row, Segmented, SwitchRow } from '../components/ui'
 import { useSaveSettings } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
@@ -31,7 +32,7 @@ export default function Settings({ me }: { me: Me }) {
       <PageTop title={t('settings.title')} />
       {save.error && <p role="alert" className="notice notice-error">{t('common.error', { msg: save.error.message })}</p>}
 
-      <Group label={t('settings.cycle')} foot={t('settings.cycle_hint')}>
+      {s.tracks_cycle && <Group label={t('settings.cycle')} foot={t('settings.cycle_hint')}>
         <Row icon={<Target />} title={<label htmlFor={ids.goal}>{t('settings.goal')}</label>}>
           <select id={ids.goal} value={s.goal} onChange={(e) => set('goal', e.target.value as S['goal'])}>
             {(['track', 'conceive', 'avoid'] as const).map((g) => <option key={g} value={g}>{t(`goal.${g}`)}</option>)}
@@ -43,17 +44,20 @@ export default function Settings({ me }: { me: Me }) {
         <NumberRow icon={<Droplet />} label={t('settings.period_length')} value={s.period_length} min={1} max={15} onCommit={(v) => set('period_length', v)} />
         <NumberRow icon={<Sparkles />} iconTone="teal" label={t('settings.luteal_length')} value={s.luteal_length} min={8} max={20} onCommit={(v) => set('luteal_length', v)} />
         <SwitchRow icon={<Pill />} iconTone="gray" label={t('settings.track_pill')} checked={s.track_pill} onChange={(v) => set('track_pill', v)} />
-      </Group>
+      </Group>}
+
+      <SharingSection me={me} />
 
       <Group label={t('settings.notifications')}>
         <DevicePush />
         <Row icon={<Clock />} iconTone="gray" title={<label htmlFor={ids.ntime}>{t('settings.notify_time')}</label>}>
           <input id={ids.ntime} type="time" required value={s.notify_time} onChange={(e) => e.target.value && set('notify_time', e.target.value)} />
         </Row>
-        <SwitchRow label={t('settings.notify_period_upcoming')} checked={s.notify_period_upcoming} onChange={(v) => set('notify_period_upcoming', v)} />
-        {s.notify_period_upcoming && (
+        {s.tracks_cycle && <SwitchRow label={t('settings.notify_period_upcoming')} checked={s.notify_period_upcoming} onChange={(v) => set('notify_period_upcoming', v)} />}
+        {(s.notify_period_upcoming || !s.tracks_cycle) && (
           <NumberRow label={t('settings.period_upcoming_days')} value={s.period_upcoming_days} min={1} max={7} onCommit={(v) => set('period_upcoming_days', v)} />
         )}
+        {s.tracks_cycle && <>
         <SwitchRow label={t('settings.notify_period_late')} checked={s.notify_period_late} onChange={(v) => set('notify_period_late', v)} />
         {!s.hormonal_contraception && (
           <SwitchRow label={t('settings.notify_fertile')} checked={s.notify_fertile} onChange={(v) => set('notify_fertile', v)} />
@@ -74,6 +78,7 @@ export default function Settings({ me }: { me: Me }) {
             <input id={ids.daily} type="time" required value={s.daily_log_time} onChange={(e) => e.target.value && set('daily_log_time', e.target.value)} />
           </Row>
         )}
+        </>}
         <SwitchRow icon={<EyeOff />} iconTone="gray" label={t('settings.discreet')} sub={t('settings.discreet_hint')} checked={s.discreet_notifications} onChange={(v) => set('discreet_notifications', v)} />
         {me.email_available && (
           <SwitchRow icon={<Mail />} iconTone="blue" label={t('settings.email')} sub={t('settings.email_hint')} checked={s.email_notifications} onChange={(v) => set('email_notifications', v)} />
@@ -105,7 +110,7 @@ export default function Settings({ me }: { me: Me }) {
       </Group>
 
       <Group>
-        <LinkRow to="/periods" icon={<History />} title={t('settings.periods')} />
+        {s.tracks_cycle && <LinkRow to="/periods" icon={<History />} title={t('settings.periods')} />}
         <LinkRow to="/about" icon={<BookOpen />} iconTone="gray" title={t('settings.about')} />
       </Group>
 

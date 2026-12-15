@@ -2,10 +2,12 @@ import { Undo2, Baby, BookOpen, CalendarPlus, CircleCheck, Droplet, Info, Pencil
 import { Link } from 'react-router'
 import type { DayLogOut, Me, Prediction } from '../api'
 import { CycleRing } from '../components/CycleRing'
+import { ViewSwitcher } from '../components/ViewSwitcher'
 import { Group, LinkRow, PageSkeleton, PageTop, Row } from '../components/ui'
 import { addDays, cToF, fmtDay, fmtLong, fmtRange, fmt } from '../dates'
 import { useCalendar, useDeletePeriod, useInsights, useLog, usePeriods, usePrediction, useSavePeriod } from '../hooks'
 import { fmtNum, useI18n, type MessageKey, type T } from '../i18n'
+import { useViewing } from '../viewing'
 
 export default function Today({ me }: { me: Me }) {
   const { t, locale } = useI18n()
@@ -16,6 +18,8 @@ export default function Today({ me }: { me: Me }) {
   const { data: insights } = useInsights()
   const savePeriod = useSavePeriod()
   const deletePeriod = useDeletePeriod()
+  const { subject } = useViewing()
+  const readOnly = !!subject  // someone else's shared cycle: look, don't touch
 
   if (error) return <main className="page"><p role="alert" className="notice notice-error">{t('common.error', { msg: error.message })}</p></main>
   if (!pred || !today) return <PageSkeleton />
@@ -38,9 +42,10 @@ export default function Today({ me }: { me: Me }) {
 
   return (
     <main className="page today">
-      <PageTop eyebrow={fmtLong(today, locale)} title={t('today.title')} />
+      <PageTop eyebrow={fmtLong(today, locale)} title={subject ? t('share.cycle_of', { name: subject.name }) : t('today.title')} />
+      <ViewSwitcher tracksCycle={me.settings.tracks_cycle} />
 
-      <WeekStrip today={today} />
+      <WeekStrip today={today} readOnly={readOnly} />
 
       <div className="hero">
         <CycleRing pred={pred}>
@@ -50,6 +55,7 @@ export default function Today({ me }: { me: Me }) {
           <PhasePill pred={pred} t={t} />
           {fertilityShown && pred.phase !== 'period' && <FertilityPill level={pred.fertility_today} t={t} />}
         </div>
+        {!readOnly && <>
         <div className="actions" style={{ inlineSize: '100%' }}>
           {recentlyEnded ? (
             // just ended: the main action becomes the undo (a new period cannot start the day after anyway)
@@ -78,6 +84,7 @@ export default function Today({ me }: { me: Me }) {
         {(savePeriod.error || deletePeriod.error) && (
           <p role="alert" className="notice notice-error">{t('common.error', { msg: (savePeriod.error ?? deletePeriod.error)!.message })}</p>
         )}
+        </>}
       </div>
 
       {pred.pregnant && (
@@ -160,7 +167,7 @@ export default function Today({ me }: { me: Me }) {
       <section className="card" aria-labelledby="today-log">
         <div className="section-head" style={{ padding: 0 }}>
           <h2 id="today-log">{t('today.today_log')}</h2>
-          <Link className="btn-plain" to={`/log/${today}`} viewTransition>{log ? t('common.edit') : t('common.add')}</Link>
+          {!readOnly && <Link className="btn-plain" to={`/log/${today}`} viewTransition>{log ? t('common.edit') : t('common.add')}</Link>}
         </div>
         <LogSummary log={log ?? null} t={t} unit={me.settings.temp_unit} locale={locale} />
       </section>
@@ -197,7 +204,7 @@ function Card({ icon, title, tone, children }: { icon: React.ReactNode; title?: 
   )
 }
 
-function WeekStrip({ today }: { today: string }) {
+function WeekStrip({ today, readOnly }: { today: string; readOnly: boolean }) {
   const { t, locale } = useI18n()
   const from = addDays(today, -3)
   const to = addDays(today, 3)
@@ -216,7 +223,7 @@ function WeekStrip({ today }: { today: string }) {
         ].filter(Boolean).join(' ')
         const label = [fmtLong(d, locale), ...m.filter((x) => x !== 'logged' && x !== 'peak').map((x) => t(`mark.${x}` as MessageKey))].join(', ')
         return (
-          <Link key={d} to={`/log/${d}`} className={cls} aria-label={label} aria-current={d === today ? 'date' : undefined} viewTransition>
+          <Link key={d} to={readOnly ? `/calendar?d=${d}` : `/log/${d}`} className={cls} aria-label={label} aria-current={d === today ? 'date' : undefined} viewTransition>
             <span className="wd" aria-hidden="true">{fmt(d, locale, { weekday: 'narrow' })}</span>
             <span className="dn" aria-hidden="true">{Number(d.slice(8))}</span>
             <span className="dot" aria-hidden="true" />

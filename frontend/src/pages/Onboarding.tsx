@@ -45,6 +45,9 @@ export default function Onboarding({ settings }: { settings: Settings }) {
   const busy = saveSettings.isPending || savePeriod.isPending
   const canNext = step !== 1 || unknown || (start !== '' && start <= today)
   const next = () => (step === STEPS - 1 ? finish() : setStep((s) => s + 1))
+  // a partner who only follows someone's shared cycle skips every question about their own
+  const followOnly = () =>
+    saveSettings.mutateAsync({ tracks_cycle: false, onboarded: true, timezone: tz }).catch((e: Error) => setError(e.message))
 
   return (
     <main className="welcome">
@@ -66,6 +69,7 @@ export default function Onboarding({ settings }: { settings: Settings }) {
             <img src="/icons/icon-192.png" alt="" width="96" height="96" className="app-icon" />
             <h1 ref={heading} tabIndex={-1}>{t('onboarding.welcome')}</h1>
             <p className="lead">{t('onboarding.intro')}</p>
+            <p className="muted small" style={{ maxInlineSize: '32ch' }}>{t('onboarding.partner_hint')}</p>
           </div>
         )}
 
@@ -137,6 +141,11 @@ export default function Onboarding({ settings }: { settings: Settings }) {
         <button type="button" className="btn btn-primary btn-block" disabled={busy || !canNext} onClick={next}>
           {busy ? t('common.saving') : step === STEPS - 1 ? t('onboarding.start') : t('common.next')}
         </button>
+        {step === 0 && (
+          <button type="button" className="btn btn-tinted btn-block" disabled={busy} onClick={followOnly}>
+            {t('onboarding.partner_only')}
+          </button>
+        )}
       </div>
     </main>
   )

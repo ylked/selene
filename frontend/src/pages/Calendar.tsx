@@ -1,18 +1,24 @@
 import { ChevronLeft, ChevronRight, History } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { Me } from '../api'
 import { Group, LinkRow, PageTop } from '../components/ui'
+import { ViewSwitcher } from '../components/ViewSwitcher'
 import { addMonths, cToF, fmt, fmtLong, monthGrid, monthStart, weekdayNames } from '../dates'
 import { useCalendar, useLog, usePrediction } from '../hooks'
 import { fmtNum, useI18n, type MessageKey } from '../i18n'
+import { useViewing } from '../viewing'
 
 export default function Calendar({ me }: { me: Me }) {
   const { t, locale } = useI18n()
   const { data: pred } = usePrediction()
   const today = pred?.today ?? new Date().toISOString().slice(0, 10)
-  const [month, setMonth] = useState(() => monthStart(today))
-  const [selected, setSelected] = useState<string>(today)
+  const [params] = useSearchParams()
+  const asked = params.get('d')
+  const initial = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today
+  const [month, setMonth] = useState(() => monthStart(initial))
+  const [selected, setSelected] = useState<string>(initial)
+  const { subject } = useViewing()
   const weeks = monthGrid(month)
   const from = weeks[0].find(Boolean)!
   const last = weeks[weeks.length - 1].filter(Boolean)
@@ -28,7 +34,8 @@ export default function Calendar({ me }: { me: Me }) {
 
   return (
     <main className="page">
-      <PageTop title={t('calendar.title')} />
+      <PageTop title={t('calendar.title')} eyebrow={subject ? t('share.cycle_of', { name: subject.name }) : undefined} />
+      <ViewSwitcher tracksCycle={me.settings.tracks_cycle} />
 
       <div className="cal-nav">
         <h2 className="cal-month" aria-live="polite">{fmt(month, locale, { month: 'long', year: 'numeric' })}</h2>
@@ -107,16 +114,18 @@ export default function Calendar({ me }: { me: Me }) {
         <li><span className="sw sw-logged" />{t('calendar.legend.logged')}</li>
       </ul>
 
-      <DayPanel unit={me.settings.temp_unit} date={selected} markers={data?.days[selected] ?? []} today={today} confirmedOvulation={pred?.ovulation_confirmed ? pred.ovulation_date : null} />
+      <DayPanel unit={me.settings.temp_unit} date={selected} markers={data?.days[selected] ?? []} today={today} confirmedOvulation={pred?.ovulation_confirmed ? pred.ovulation_date : null} readOnly={!!subject} />
 
-      <Group>
-        <LinkRow to="/periods" icon={<History />} title={t('calendar.manage_periods')} />
-      </Group>
+      {!subject && (
+        <Group>
+          <LinkRow to="/periods" icon={<History />} title={t('calendar.manage_periods')} />
+        </Group>
+      )}
     </main>
   )
 }
 
-function DayPanel({ date, markers, today, confirmedOvulation, unit }: { unit: 'C' | 'F'; date: string; markers: string[]; today: string; confirmedOvulation: string | null }) {
+function DayPanel({ date, markers, today, confirmedOvulation, unit, readOnly }: { unit: 'C' | 'F'; date: string; markers: string[]; today: string; confirmedOvulation: string | null; readOnly: boolean }) {
   const { t, locale } = useI18n()
   const { data: log } = useLog(date)
   const tags: string[] = []
@@ -137,7 +146,7 @@ function DayPanel({ date, markers, today, confirmedOvulation, unit }: { unit: 'C
     <section className="card day-panel" aria-live="polite">
       <div className="section-head" style={{ padding: 0 }}>
         <h2 className="cap">{fmtLong(date, locale)}</h2>
-        {canLog && (
+        {canLog && !readOnly && (
           <Link className="btn-plain strong" to={`/log/${date}`} viewTransition>
             {log ? t('common.edit') : t('common.add')}
           </Link>

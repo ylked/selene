@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
-from .api import account, push, tracking
+from .api import account, push, sharing, tracking
 from .auth import router as auth_router
 from .config import Settings, get_settings
 from .db import get_engine
@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account.router)
     app.include_router(tracking.router)
     app.include_router(push.router)
+    app.include_router(sharing.router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

@@ -46,3 +46,12 @@ describe('message keys used with dynamic suffixes', () => {
     expect(messages.fr).toHaveProperty([k])
   })
 })
+
+describe('French elision before names', () => {
+  it('elides de before a vowel only', () => {
+    expect(translate('fr', 'share.cycle_of', { name: 'Alice' })).toBe('Cycle d’Alice')
+    expect(translate('fr', 'share.cycle_of', { name: 'Émilie' })).toBe('Cycle d’Émilie')
+    expect(translate('fr', 'share.cycle_of', { name: 'Marie' })).toBe('Cycle de Marie')
+    expect(translate('en', 'share.cycle_of', { name: 'Alice' })).toBe('Alice’s cycle')
+  })
+})

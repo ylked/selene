@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -69,6 +70,8 @@ class UserSettings(Base):
     track_pill: Mapped[bool] = mapped_column(Boolean, default=False)
     hormonal_contraception: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
+    # False for someone who only follows a partner's shared cycle (no own tracking, no own reminders)
+    tracks_cycle: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
     notify_time: Mapped[str] = mapped_column(String(5), default="09:00")
     notify_period_upcoming: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -140,11 +143,32 @@ class NotificationLog(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(64))
     ref_date: Mapped[date] = mapped_column(Date)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     __table_args__ = (UniqueConstraint("user_id", "kind", "ref_date", name="uq_notif_once"),)
+
+
+class Share(Base):
+    """Read-only access to the owner's whole tracking. Starts as an invite (token_hash set, viewer empty);
+    accepting it binds the viewer and burns the token."""
+
+    __tablename__ = "shares"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    viewer_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)  # sha256 of the invite token
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # invite expiry
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notify: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # viewer's reminders
+
+    owner: Mapped[User] = relationship(foreign_keys=[owner_id])
+    viewer: Mapped[User | None] = relationship(foreign_keys=[viewer_id])
+
+    __table_args__ = (UniqueConstraint("owner_id", "viewer_id", name="uq_share_owner_viewer"),)
 
 
 class AppConfig(Base):

@@ -590,3 +590,26 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
 @media (min-width: 700px) {
   .large-title { font-size: 2.5rem; }
 }
+
+/* ------------------------------------------------------------------ sharing */
+.view-switch { margin-block-end: 4px; }
+.view-switch .segmented label { min-block-size: 36px; }
+.join-icon {
+  display: grid; place-items: center; color: #fff;
+  background: linear-gradient(160deg, #e8645a, #b83730);
+}
+.join-icon svg { inline-size: 48px; block-size: 48px; }
+.welcome .actions { inline-size: 100%; margin-top: 8px; }
+.empty-state { align-items: center; text-align: center; padding-block: 28px; }
+.empty-state h2 { font-size: 1.25rem; }
+.empty-state .muted { max-inline-size: 34ch; }
+.empty-icon {
+  display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%;
+  background: var(--accent-tint); color: var(--accent-text);
+}
+.empty-icon svg { inline-size: 32px; block-size: 32px; }
+.invite-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem;
+  overflow-wrap: anywhere; user-select: all; color: var(--text-2);
+}
+.btn-plain.danger { color: var(--danger); }

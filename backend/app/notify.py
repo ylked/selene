@@ -34,6 +34,12 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "daily_log": ("Journal du jour", "Comment vous sentez-vous aujourd'hui ?"),
         "test": ("Selene", "Les notifications fonctionnent."),
         "discreet": ("Selene", "Vous avez un rappel."),
+        "partner_upcoming": (
+            "Règles de {name} bientôt",
+            "Les règles de {name} devraient commencer dans {n} jour(s).",
+        ),
+        "partner_today": ("Règles de {name}", "Les règles de {name} devraient commencer aujourd'hui."),
+        "partner_started": ("Règles de {name}", "{name} a noté le début de ses règles."),
     },
     "en": {
         "period_upcoming": ("Period coming soon", "Your period is expected in {n} day(s)."),
@@ -44,6 +50,9 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "daily_log": ("Daily check-in", "How are you feeling today?"),
         "test": ("Selene", "Notifications are working."),
         "discreet": ("Selene", "You have a reminder."),
+        "partner_upcoming": ("{name}'s period soon", "{name}'s period is expected in {n} day(s)."),
+        "partner_today": ("{name}'s period", "{name}'s period is expected to start today."),
+        "partner_started": ("{name}'s period", "{name} logged the start of their period."),
     },
 }
 
@@ -54,12 +63,18 @@ class Due:
     ref_date: date
     n: int = 0
     url: str = "/"
+    msg: str = ""  # message key when it differs from kind (partner reminders carry the share id in kind)
+    name: str = ""
 
 
-def message(locale: str, due_kind: str, n: int = 0, discreet: bool = False) -> tuple[str, str]:
+def message(
+    locale: str, due_kind: str, n: int = 0, discreet: bool = False, name: str = ""
+) -> tuple[str, str]:
     m = MESSAGES.get(locale, MESSAGES["en"])
     title, body = m["discreet"] if discreet and due_kind != "test" else m[due_kind]
-    return title, body.format(n=n)
+    if locale == "fr" and name[:1].lower() in "aeiouyàâäéèêëîïôöùûü" and name:
+        title, body = (x.replace("de {name}", "d’{name}") for x in (title, body))  # « règles d’Alice »
+    return title.format(n=n, name=name), body.format(n=n, name=name)
 
 
 def _at_or_after(now_local: datetime, hhmm: str) -> bool:
@@ -94,6 +109,26 @@ def due_reminders(
 
     if s.notify_daily_log and not logged_today and _at_or_after(now_local, s.daily_log_time):
         out.append(Due("daily_log", today, 0, f"/log/{today.isoformat()}"))
+    return out
+
+
+def partner_reminders(
+    viewer: UserSettings, pred: Prediction, owner_today: date, now_local: datetime, share_id: str, name: str
+) -> list[Due]:
+    """Reminders for someone following a shared cycle: period expected soon / today, and period started.
+    `pred` is the owner's prediction for the owner's local day; timing follows the viewer's settings."""
+    if pred.hormonal or pred.pregnant or not _at_or_after(now_local, viewer.notify_time):
+        return []
+    out: list[Due] = []
+    if pred.period_ongoing:
+        start = pred.last_period_start
+        if start is not None and 0 <= (owner_today - start).days <= 1:
+            out.append(Due(f"partner_started:{share_id}", start, 0, "/", "partner_started", name))
+    elif pred.next_period_start and pred.late_days == 0:
+        days = (pred.next_period_start - owner_today).days
+        kinds = {viewer.period_upcoming_days: "partner_upcoming", 0: "partner_today"}
+        if kind := kinds.get(days, ""):
+            out.append(Due(f"{kind}:{share_id}", pred.next_period_start, days, "/", kind, name))
     return out
 
 
@@ -213,8 +248,8 @@ def deliver(db: Session, settings: Settings, user: User, due: Due) -> bool:
         db.rollback()
         return False
     s = user.settings
-    title, body = message(s.locale, due.kind, due.n, s.discreet_notifications)
-    pushed = send_push(db, settings, user, title, body, due.url, due.kind)
+    title, body = message(s.locale, due.msg or due.kind, due.n, s.discreet_notifications, due.name)
+    pushed = send_push(db, settings, user, title, body, due.url, due.msg or due.kind)
     if s.email_notifications and user.email and pushed == 0:  # fallback when no device got it
         send_email(settings, user.email, title, body)
     return True

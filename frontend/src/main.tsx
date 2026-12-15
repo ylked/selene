@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom'
 import { ApiError } from './api'
 import { router } from './App'
 import { registerServiceWorker } from './pwa'
+import { captureInvite } from './viewing'
 import './styles.css'
 
 const queryClient = new QueryClient({
@@ -18,6 +19,7 @@ const queryClient = new QueryClient({
 })
 
 registerServiceWorker()
+captureInvite()
 
 // Native <input switch> exists in Safari only; elsewhere the same element gets a CSS-drawn switch.
 if (!('switch' in HTMLInputElement.prototype)) document.documentElement.classList.add('no-switch')

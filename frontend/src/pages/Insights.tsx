@@ -2,6 +2,8 @@ import { CircleAlert, CircleCheck, Info } from 'lucide-react'
 import type { Finding, Me, Pattern } from '../api'
 import { BarChart, CountBars, LineChart } from '../components/Charts'
 import { PageSkeleton, PageTop, Section } from '../components/ui'
+import { ViewSwitcher } from '../components/ViewSwitcher'
+import { useViewing } from '../viewing'
 import { cToF, fmt } from '../dates'
 import { useInsights, usePrediction, useStats } from '../hooks'
 import { fmtNum, useI18n, type MessageKey, type T } from '../i18n'
@@ -11,6 +13,7 @@ export default function Insights({ me }: { me: Me }) {
   const { data: stats } = useStats()
   const { data: pred } = usePrediction()
   const { data: insights } = useInsights()
+  const { subject } = useViewing()
   if (!stats || !pred) return <PageSkeleton />
 
   const s = pred.stats
@@ -23,7 +26,8 @@ export default function Insights({ me }: { me: Me }) {
 
   return (
     <main className="page">
-      <PageTop title={t('insights.title')} />
+      <PageTop title={t('insights.title')} eyebrow={subject ? t('share.cycle_of', { name: subject.name }) : undefined} />
+      <ViewSwitcher tracksCycle={me.settings.tracks_cycle} />
 
       <div className="tiles">
         <Tile label={t('insights.avg_cycle')} value={fmtNum(s.cycle_length, locale)} unit={t('common.d', { n: '' }).trim()}

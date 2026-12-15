@@ -137,6 +137,7 @@ class SettingsIn(Strict):
     track_pill: bool | None = None
     hormonal_contraception: bool | None = None
     onboarded: bool | None = None
+    tracks_cycle: bool | None = None
     notify_time: str | None = None
     notify_period_upcoming: bool | None = None
     period_upcoming_days: int | None = Field(default=None, ge=1, le=7)
@@ -179,6 +180,7 @@ class SettingsOut(BaseModel):
     track_pill: bool
     hormonal_contraception: bool
     onboarded: bool
+    tracks_cycle: bool
     notify_time: str
     notify_period_upcoming: bool
     period_upcoming_days: int
@@ -221,3 +223,23 @@ class PushSubscriptionIn(Strict):
 
 class PushEndpointIn(Strict):
     endpoint: str = Field(max_length=1024)
+
+
+class ShareAcceptIn(Strict):
+    token: str = Field(min_length=20, max_length=128)
+
+
+class SharePatchIn(Strict):
+    notify: bool
+
+
+class SharedSettings(BaseModel):
+    """What a viewer needs to display the owner's data the way the owner sees it."""
+
+    model_config = ConfigDict(from_attributes=True)
+    goal: str
+    cycle_length: int
+    period_length: int
+    temp_unit: str
+    track_pill: bool
+    hormonal_contraception: bool

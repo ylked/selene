@@ -17,6 +17,7 @@ from ..models import DayLog, Period, User
 from ..predictions import OPEN_PERIOD_DAYS, build_cycles, day_markers
 from ..schemas import DayLogIn, DayLogOut, PeriodIn, PeriodOut
 from ..service import prediction_for, spans, user_today
+from .sharing import data_owner
 
 router = APIRouter(prefix="/api", tags=["tracking"])
 
@@ -77,7 +78,7 @@ def _own_period(db: Session, user: User, period_id: str) -> Period:
 
 # ------------------------------------------------------------------ periods
 @router.get("/periods", response_model=list[PeriodOut])
-def list_periods(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_periods(user: User = Depends(data_owner), db: Session = Depends(get_db)):
     return db.scalars(select(Period).where(Period.user_id == user.id).order_by(Period.start_date.desc()))
 
 
@@ -127,7 +128,7 @@ def delete_period(period_id: str, user: User = Depends(current_user), db: Sessio
 def list_logs(
     start: date = Query(alias="from"),
     end: date = Query(alias="to"),
-    user: User = Depends(current_user),
+    user: User = Depends(data_owner),
     db: Session = Depends(get_db),
 ):
     _check_range(start, end)
@@ -139,7 +140,7 @@ def list_logs(
 
 
 @router.get("/logs/{day}", response_model=DayLogOut | None)
-def get_log(day: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def get_log(day: date, user: User = Depends(data_owner), db: Session = Depends(get_db)):
     return db.scalar(select(DayLog).where(DayLog.user_id == user.id, DayLog.date == day))
 
 
@@ -174,7 +175,7 @@ def _d(x: date | None) -> str | None:
 
 
 @router.get("/predictions")
-def predictions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def predictions(user: User = Depends(data_owner), db: Session = Depends(get_db)):
     pred, _, _ = prediction_for(db, user)
     st = pred.stats
     return {
@@ -209,7 +210,7 @@ def predictions(user: User = Depends(current_user), db: Session = Depends(get_db
 def calendar(
     start: date = Query(alias="from"),
     end: date = Query(alias="to"),
-    user: User = Depends(current_user),
+    user: User = Depends(data_owner),
     db: Session = Depends(get_db),
 ):
     _check_range(start, end)
@@ -224,7 +225,7 @@ def calendar(
 
 
 @router.get("/stats")
-def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def stats(user: User = Depends(data_owner), db: Session = Depends(get_db)):
     pred, periods, signals = prediction_for(db, user)
     cycles = build_cycles(spans(periods), signals)
     logs = list(db.scalars(select(DayLog).where(DayLog.user_id == user.id)))
@@ -260,7 +261,7 @@ def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.get("/insights")
-def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def insights(user: User = Depends(data_owner), db: Session = Depends(get_db)):
     pred, periods, signals = prediction_for(db, user)
     cycles = build_cycles(spans(periods), signals)
     rows = db.execute(

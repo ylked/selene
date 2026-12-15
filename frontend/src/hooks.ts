@@ -1,23 +1,37 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type CalendarDays, type DayLog, type DayLogOut, type Insights, type Me, type Period, type Prediction, type Settings, type Stats } from './api'
+import { api, type CalendarDays, type DayLog, type DayLogOut, type Insights, type Me, type Period, type Prediction, type Settings, type ShareReceived, type Shares, type Stats } from './api'
+import { useOf, withOf } from './viewing'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api.get<Me>('/api/me'), staleTime: 60_000 })
-export const usePrediction = () => useQuery({ queryKey: ['predictions'], queryFn: () => api.get<Prediction>('/api/predictions') })
-export const usePeriods = () => useQuery({ queryKey: ['periods'], queryFn: () => api.get<Period[]>('/api/periods') })
-export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api.get<Stats>('/api/stats') })
-export const useInsights = () => useQuery({ queryKey: ['insights'], queryFn: () => api.get<Insights>('/api/insights') })
-export const useLog = (date: string) =>
-  useQuery({
-    queryKey: ['log', date],
-    queryFn: () => api.get<DayLogOut | null>(`/api/logs/${date}`),
+export const useShares = (enabled = true) =>
+  useQuery({ queryKey: ['shares'], queryFn: () => api.get<Shares>('/api/shares'), enabled, staleTime: 60_000 })
+
+// Read hooks follow the viewing context: your own data, or the shared cycle you are looking at (`?of=`).
+// The owner id is part of every query key so the two never mix in the cache.
+const read = <T,>(key: string, path: string, of: string | undefined) => ({
+  queryKey: [key, of ?? 'me'],
+  queryFn: () => api.get<T>(withOf(path, of)),
+})
+export const usePrediction = () => useQuery(read<Prediction>('predictions', '/api/predictions', useOf()))
+export const usePeriods = () => useQuery(read<Period[]>('periods', '/api/periods', useOf()))
+export const useStats = () => useQuery(read<Stats>('stats', '/api/stats', useOf()))
+export const useInsights = () => useQuery(read<Insights>('insights', '/api/insights', useOf()))
+export const useLog = (date: string) => {
+  const of = useOf()
+  return useQuery({
+    queryKey: ['log', of ?? 'me', date],
+    queryFn: () => api.get<DayLogOut | null>(withOf(`/api/logs/${date}`, of)),
     enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
   })
-export const useCalendar = (from: string, to: string) =>
-  useQuery({
-    queryKey: ['calendar', from, to],
-    queryFn: () => api.get<CalendarDays>(`/api/calendar?from=${from}&to=${to}`),
+}
+export const useCalendar = (from: string, to: string) => {
+  const of = useOf()
+  return useQuery({
+    queryKey: ['calendar', of ?? 'me', from, to],
+    queryFn: () => api.get<CalendarDays>(withOf(`/api/calendar?from=${from}&to=${to}`, of)),
     placeholderData: (prev) => prev,
   })
+}
 
 /** Any change to periods or logs can move predictions: refresh everything cycle-related. */
 function useRefreshCycle() {
@@ -72,5 +86,38 @@ export function useSaveSettings() {
       qc.setQueryData(['me'], me)
       return refresh()
     },
+  })
+}
+
+// ---------------------------------------------------------------- sharing
+export function useCreateInvite() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<{ id: string; token: string; expires_at: string }>('/api/shares'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares'] }),
+  })
+}
+
+export function useAcceptInvite() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (token: string) => api.post<ShareReceived>('/api/shares/accept', { token }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares'] }),
+  })
+}
+
+export function useDeleteShare() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.del(`/api/shares/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares'] }),
+  })
+}
+
+export function useShareNotify() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, notify }: { id: string; notify: boolean }) => api.patch<ShareReceived>(`/api/shares/${id}`, { notify }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares'] }),
   })
 }

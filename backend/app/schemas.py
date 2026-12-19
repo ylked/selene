@@ -77,6 +77,12 @@ class PeriodIn(Strict):
         return self
 
 
+class PeriodsIn(Strict):
+    """The complete list of periods, as edited on the calendar."""
+
+    periods: list[PeriodIn] = Field(max_length=2000)
+
+
 class PeriodOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str

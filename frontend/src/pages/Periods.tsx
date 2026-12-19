@@ -1,5 +1,7 @@
 import { Droplet, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+
+const PAGE = 12
 import type { Period } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PageTop } from '../components/ui'
@@ -15,6 +17,7 @@ export default function Periods() {
   const del = useDeletePeriod()
   const [editing, setEditing] = useState<Partial<Period> | null>(null)
   const [deleting, setDeleting] = useState<Period | null>(null)
+  const [shown, setShown] = useState(PAGE)
   const today = pred?.today ?? ''
   const fmtD = (d: string) => fmt(d, locale, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -32,13 +35,15 @@ export default function Periods() {
       {periods && periods.length === 0 && <p className="muted">{t('periods.empty')}</p>}
       {periods && periods.length > 0 && (
         <div className="list">
-          {[...periods].reverse().map((p) => (
+          {/* newest first (the API order); each row shows the cycle it started */}
+          {periods.slice(0, shown).map((p, i) => (
             <div className="row" key={p.id}>
               <span className="row-icon" aria-hidden="true"><Droplet /></span>
               <span className="row-body">
                 <span className="row-title">{fmtD(p.start_date)}</span>
                 <span className="row-sub">
-                  {p.end_date ? `${fmtD(p.end_date)} · ${t('common.days', { n: diffDays(p.end_date, p.start_date) + 1 })}` : t('periods.ongoing')}
+                  {p.end_date ? `${fmt(p.end_date, locale, { day: 'numeric', month: 'short' })} · ${t('common.days', { n: diffDays(p.end_date, p.start_date) + 1 })}` : t('periods.ongoing')}
+                  {i > 0 && ` · ${t('periods.cycle_of', { n: diffDays(periods[i - 1].start_date, p.start_date) })}`}
                 </span>
               </span>
               <button type="button" className="icon-btn" aria-label={`${t('common.edit')} ${fmtD(p.start_date)}`} onClick={() => setEditing(p)}>
@@ -50,6 +55,11 @@ export default function Periods() {
             </div>
           ))}
         </div>
+      )}
+      {periods && periods.length > shown && (
+        <button type="button" className="btn btn-tinted" onClick={() => setShown((n) => n + PAGE)}>
+          {t('periods.more', { n: Math.min(PAGE, periods.length - shown) })}
+        </button>
       )}
 
       <ConfirmDialog

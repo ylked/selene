@@ -1,11 +1,12 @@
-import { ChevronLeft, ChevronRight, History } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Droplet, History } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Me } from '../api'
 import { Group, LinkRow, PageTop } from '../components/ui'
 import { ViewSwitcher } from '../components/ViewSwitcher'
-import { addMonths, cToF, fmt, fmtLong, monthGrid, monthStart, weekdayNames } from '../dates'
-import { useCalendar, useLog, usePrediction } from '../hooks'
+import { addMonths, cToF, diffDays, fmt, fmtLong, monthGrid, monthStart, weekdayNames } from '../dates'
+import { useCalendar, useLog, usePeriods, usePrediction, useReplacePeriods } from '../hooks'
+import { periodDays, sameSpans, spansFrom } from '../periodEdit'
 import { fmtNum, useI18n, type MessageKey } from '../i18n'
 import { useViewing } from '../viewing'
 
@@ -19,6 +20,24 @@ export default function Calendar({ me }: { me: Me }) {
   const [month, setMonth] = useState(() => monthStart(initial))
   const [selected, setSelected] = useState<string>(initial)
   const { subject } = useViewing()
+  const { data: periods } = usePeriods()
+  const replace = useReplacePeriods()
+  // Flow-style editing: tap days to mark or unmark them as period days, then save everything at once
+  const [edit, setEdit] = useState<Set<string> | null>(null)
+  const spans = edit ? spansFrom(edit, periods ?? [], today) : []
+  const tooLong = spans.some((p) => diffDays(p.end_date ?? today, p.start_date) > 20)
+  const unchanged = !edit || sameSpans(spans, periods ?? [])
+  const toggle = (d: string) =>
+    setEdit((e) => {
+      const n = new Set(e)
+      if (n.has(d)) n.delete(d)
+      else n.add(d)
+      return n
+    })
+  async function saveEdit() {
+    await replace.mutateAsync(spans)
+    setEdit(null)
+  }
   const weeks = monthGrid(month)
   const from = weeks[0].find(Boolean)!
   const last = weeks[weeks.length - 1].filter(Boolean)
@@ -77,6 +96,18 @@ export default function Calendar({ me }: { me: Me }) {
               <tr key={wi}>
                 {week.map((d, di) => {
                   if (!d) return <td key={di} />
+                  if (edit) {
+                    const on = edit.has(d)
+                    return (
+                      <td key={di} className="cal-cell">
+                        <button type="button" className={`cal-day editing${on ? ' e-on' : ''}${d === today ? ' is-today' : ''}`}
+                          aria-label={fmtLong(d, locale)} aria-pressed={on} disabled={d > today} onClick={() => toggle(d)}>
+                          <span aria-hidden="true">{Number(d.slice(8))}</span>
+                          {on && <Check className="e-check" aria-hidden="true" />}
+                        </button>
+                      </td>
+                    )
+                  }
                   const m = data?.days[d] ?? []
                   const cls = [
                     'cal-day',
@@ -102,6 +133,24 @@ export default function Calendar({ me }: { me: Me }) {
         </table>
       </div>
 
+      {edit ? (
+        <section className="card edit-panel" aria-live="polite">
+          <p className="small muted">{t('calendar.edit_hint')}</p>
+          {tooLong && <p role="alert" className="notice notice-error">{t('calendar.edit_too_long')}</p>}
+          {replace.error && <p role="alert" className="notice notice-error">{t('common.error', { msg: replace.error.message })}</p>}
+          <div className="edit-actions">
+            <button type="button" className="btn btn-tinted" onClick={() => { setEdit(null); replace.reset() }}>{t('common.cancel')}</button>
+            <button type="button" className="btn btn-primary" disabled={unchanged || tooLong || replace.isPending} onClick={() => saveEdit().catch(() => undefined)}>
+              {replace.isPending ? t('common.saving') : t('common.save')}
+            </button>
+          </div>
+        </section>
+      ) : (<>
+      {!subject && periods && (
+        <button type="button" className="btn btn-tinted" onClick={() => setEdit(periodDays(periods, today, me.settings.period_length))}>
+          <Droplet aria-hidden="true" />{t('calendar.edit_periods')}
+        </button>
+      )}
       <ul className="legend" aria-label="Legend">
         <li><span className="sw sw-period" />{t('calendar.legend.period')}</li>
         <li><span className="sw sw-predicted" />{t('calendar.legend.predicted')}</li>
@@ -121,6 +170,7 @@ export default function Calendar({ me }: { me: Me }) {
           <LinkRow to="/periods" icon={<History />} title={t('calendar.manage_periods')} />
         </Group>
       )}
+      </>)}
     </main>
   )
 }

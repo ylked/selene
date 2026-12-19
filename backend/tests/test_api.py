@@ -316,3 +316,42 @@ def test_upsert_user_survives_concurrent_creation(app):
         b.commit()
         assert u.sub == "race-sub"
         assert b.query(User).filter_by(sub="race-sub").count() == 1
+
+
+def test_replace_all_periods_from_calendar(client, other):
+    t = _today()
+    d = lambda n: str(t - timedelta(days=n))  # noqa: E731
+    client.post("/api/periods", json={"start_date": d(60), "end_date": d(56)})
+    client.post("/api/periods", json={"start_date": d(30), "end_date": d(26)})
+    client.post("/api/periods", json={"start_date": d(2), "end_date": None})
+    keep_id = next(p["id"] for p in client.get("/api/periods").json() if p["start_date"] == d(60))
+    other.post("/api/periods", json={"start_date": d(10), "end_date": d(8)})
+    # move one start, shorten one, delete nothing else, add an old one
+    body = {
+        "periods": [
+            {"start_date": d(90), "end_date": d(86)},
+            {"start_date": d(60), "end_date": d(58)},
+            {"start_date": d(31), "end_date": d(26)},
+            {"start_date": d(2), "end_date": None},
+        ]
+    }
+    r = client.put("/api/periods", json=body)
+    assert r.status_code == 200, r.text
+    got = [(p["start_date"], p["end_date"]) for p in r.json()]
+    assert got == [(d(2), None), (d(31), d(26)), (d(60), d(58)), (d(90), d(86))]
+    assert any(p["id"] == keep_id for p in r.json())
+    assert len(other.get("/api/periods").json()) == 1  # someone else's data untouched
+    # invalid lists change nothing
+    bad = {"periods": [{"start_date": d(10), "end_date": d(5)}, {"start_date": d(7), "end_date": None}]}
+    assert client.put("/api/periods", json=bad).status_code == 409
+    assert (
+        client.put("/api/periods", json={"periods": [{"start_date": str(t + timedelta(days=5))}]}).status_code
+        == 422
+    )
+    assert (
+        client.put("/api/periods", json={"periods": [{"start_date": d(40), "end_date": d(10)}]}).status_code
+        == 422
+    )
+    assert len(client.get("/api/periods").json()) == 4
+    # an empty list clears the history
+    assert client.put("/api/periods", json={"periods": []}).json() == []

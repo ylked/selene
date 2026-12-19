@@ -395,6 +395,11 @@ const en = {
   'share.revoke_text': '{name} will no longer see your tracking. You can invite them again later.',
   'share.leave_title': 'Stop following {name}?',
   'share.leave_text': 'You will no longer see {name}’s cycle. They would need to invite you again.',
+  'calendar.edit_periods': 'Edit period dates',
+  'calendar.edit_hint': 'Tap the days you had your period to add or remove them. Switch months with the arrows; save when done.',
+  'calendar.edit_too_long': 'A period cannot last more than 21 days: unmark some days.',
+  'periods.more': 'Show {n} older',
+  'periods.cycle_of': '{n}-day cycle',
 } as const
 
 export type MessageKey = keyof typeof en
@@ -794,6 +799,11 @@ const fr: Record<MessageKey, string> = {
   'share.revoke_text': '{name} ne verra plus votre suivi. Vous pourrez l’inviter à nouveau plus tard.',
   'share.leave_title': 'Ne plus suivre {name} ?',
   'share.leave_text': 'Vous ne verrez plus le cycle de {name}. Il faudrait une nouvelle invitation.',
+  'calendar.edit_periods': 'Modifier les dates des règles',
+  'calendar.edit_hint': 'Touchez les jours de règles pour les ajouter ou les retirer. Changez de mois avec les flèches, puis enregistrez.',
+  'calendar.edit_too_long': 'Des règles ne peuvent pas durer plus de 21 jours : décochez des jours.',
+  'periods.more': 'Afficher {n} de plus',
+  'periods.cycle_of': 'cycle de {n} j',
 }
 
 export const messages = { en, fr } as const

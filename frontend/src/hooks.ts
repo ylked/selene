@@ -63,6 +63,14 @@ export function useSavePeriod() {
   })
 }
 
+export function useReplacePeriods() {
+  const refresh = useRefreshCycle()
+  return useMutation({
+    mutationFn: (periods: { start_date: string; end_date: string | null }[]) => api.put<Period[]>('/api/periods', { periods }),
+    onSuccess: refresh,
+  })
+}
+
 export function useDeletePeriod() {
   const refresh = useRefreshCycle()
   return useMutation({ mutationFn: (id: string) => api.del(`/api/periods/${id}`), onSuccess: refresh })

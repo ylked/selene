@@ -613,3 +613,14 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
   overflow-wrap: anywhere; user-select: all; color: var(--text-2);
 }
 .btn-plain.danger { color: var(--danger); }
+
+/* ------------------------------------------------------------------ calendar: edit period dates */
+.cal-day.editing { box-shadow: inset 0 0 0 1.5px light-dark(#d6ccc7, #4a4543); background: none; color: var(--text); }
+.cal-day.editing:disabled { opacity: 0.35; box-shadow: none; }
+.cal-day.editing.e-on { background: var(--accent-fill); color: #fff; box-shadow: none; }
+.cal-day .e-check {
+  position: absolute; inset-block-end: -3px; inset-inline-end: -3px; inline-size: 16px; block-size: 16px;
+  padding: 2px; border-radius: 50%; background: var(--card); color: var(--accent-text); stroke-width: 3.5;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+.edit-panel .edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

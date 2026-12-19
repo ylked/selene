@@ -15,7 +15,7 @@ from ..db import get_db
 from ..insights import health_findings, symptom_patterns
 from ..models import DayLog, Period, User
 from ..predictions import OPEN_PERIOD_DAYS, build_cycles, day_markers
-from ..schemas import DayLogIn, DayLogOut, PeriodIn, PeriodOut
+from ..schemas import DayLogIn, DayLogOut, PeriodIn, PeriodOut, PeriodsIn
 from ..service import prediction_for, spans, user_today
 from .sharing import data_owner
 
@@ -102,6 +102,32 @@ def create_period(data: PeriodIn, user: User = Depends(current_user), db: Sessio
     db.add(p)
     db.commit()
     return p
+
+
+@router.put("/periods", response_model=list[PeriodOut])
+def replace_periods(data: PeriodsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Set all periods at once (calendar edit mode). Periods whose start is unchanged keep their row."""
+    wanted = sorted(data.periods, key=lambda p: p.start_date)
+    limit = user_today(user.settings) + timedelta(days=1)
+    for a, b in zip(wanted, wanted[1:], strict=False):
+        if b.start_date <= (a.end_date or a.start_date):
+            raise HTTPException(409, "periods overlap")
+    if any(p.start_date > limit for p in wanted):
+        raise HTTPException(422, "start_date cannot be in the future")
+    existing = {p.start_date: p for p in db.scalars(select(Period).where(Period.user_id == user.id))}
+    keep = {p.start_date for p in wanted}
+    for start, row in existing.items():
+        if start not in keep:
+            db.delete(row)
+    db.flush()  # free the (user, start) unique slots before inserting
+    for p in wanted:
+        row = existing.get(p.start_date)
+        if row is None:
+            db.add(Period(user_id=user.id, start_date=p.start_date, end_date=p.end_date))
+        else:
+            row.end_date = p.end_date
+    db.commit()
+    return db.scalars(select(Period).where(Period.user_id == user.id).order_by(Period.start_date.desc()))
 
 
 @router.put("/periods/{period_id}", response_model=PeriodOut)

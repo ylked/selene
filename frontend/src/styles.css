@@ -522,6 +522,12 @@ details.more[open] > summary svg { rotate: 90deg; }
 .features strong { display: block; }
 .features span { font-size: 0.875rem; color: var(--text-2); }
 .welcome-foot { display: flex; flex-direction: column; gap: 12px; }
+.source-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: center;
+  min-block-size: 44px; padding-inline: 12px; font-size: 0.875rem; color: var(--text-2); text-decoration: none;
+}
+.source-link:hover { color: var(--text); text-decoration: underline; }
+.source-link svg { flex: none; }
 .steps { display: flex; gap: 6px; justify-content: center; }
 .steps span { inline-size: 7px; block-size: 7px; border-radius: 4px; background: var(--card-2); transition: inline-size 300ms var(--ease-out), background-color 300ms; }
 .steps span.on { inline-size: 22px; background: var(--accent-fill); }

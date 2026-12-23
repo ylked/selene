@@ -34,6 +34,7 @@ const en = {
   'login.f3.title': 'Gentle reminders',
   'login.f3.text': 'Before your period, at your fertile window, for your pill.',
   'login.button': 'Sign in',
+  'login.source': 'Source code on GitHub',
   'login.error.oidc': 'Sign-in failed. Please try again.',
   'login.error.forbidden': 'Your account is not allowed to use this app.',
 
@@ -438,6 +439,7 @@ const fr: Record<MessageKey, string> = {
   'login.f3.title': 'Des rappels discrets',
   'login.f3.text': 'Avant les règles, à la fenêtre fertile, pour la pilule.',
   'login.button': 'Se connecter',
+  'login.source': 'Code source sur GitHub',
   'login.error.oidc': 'La connexion a échoué. Veuillez réessayer.',
   'login.error.forbidden': 'Votre compte n’est pas autorisé à utiliser cette application.',
 

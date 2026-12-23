@@ -5,20 +5,46 @@ from __future__ import annotations
 import logging
 import signal
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .config import get_settings
+from .config import Settings, get_settings
 from .db import get_sessionmaker
-from .models import Share, User
+from .models import AppConfig, Share, User
 from .notify import cleanup_log, day_state, deliver, due_reminders, partner_reminders, vapid_keys
 from .service import prediction_for, user_today
 
 log = logging.getLogger("selene.worker")
 _running = True
+HEARTBEAT = "worker_heartbeat"
+
+
+def beat(db: Session, now: datetime | None = None) -> None:
+    """Record that the worker finished an iteration (read by /api/health/full)."""
+    stamp = (now or datetime.now(UTC)).isoformat()
+    row = db.get(AppConfig, HEARTBEAT)
+    if row is None:
+        db.add(AppConfig(key=HEARTBEAT, value=stamp))
+    else:
+        row.value = stamp
+    db.commit()
+
+
+def worker_status(settings: Settings, now: datetime | None = None) -> str:
+    """'ok' if the worker beat within three intervals (at least 3 minutes), else 'error'."""
+    with get_sessionmaker()() as db:
+        row = db.get(AppConfig, HEARTBEAT)
+    if row is None:
+        return "error"
+    try:
+        last = datetime.fromisoformat(row.value)
+    except ValueError:
+        return "error"
+    limit = timedelta(seconds=max(3 * settings.worker_interval_seconds, 180))
+    return "ok" if (now or datetime.now(UTC)) - last <= limit else "error"
 
 
 def run_once(db: Session, now: datetime | None = None) -> int:
@@ -92,6 +118,12 @@ def main() -> None:
                     last_cleanup = started
             except Exception:  # noqa: BLE001
                 log.exception("worker iteration failed")
+                db.rollback()
+            else:
+                try:
+                    beat(db)
+                except Exception:  # noqa: BLE001
+                    log.exception("could not record worker heartbeat")
         while _running and time.monotonic() - started < settings.worker_interval_seconds:
             time.sleep(1)
 

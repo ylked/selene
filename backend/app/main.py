@@ -14,6 +14,7 @@ from .auth import router as auth_router
 from .config import Settings, get_settings
 from .db import get_engine
 from .security import SecurityMiddleware
+from .worker import worker_status
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
@@ -53,11 +54,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(push.router)
     app.include_router(sharing.router)
 
+    def database_ok() -> bool:
+        try:
+            with get_engine().connect() as c:
+                c.execute(text("SELECT 1"))
+            return True
+        except Exception:  # noqa: BLE001
+            log.exception("health check: database unreachable")
+            return False
+
+    # Liveness for Docker's HEALTHCHECK: the app and its database. Must not depend on the worker,
+    # which itself waits for the app to be healthy.
     @app.get("/api/health", include_in_schema=False)
     def health():
-        with get_engine().connect() as c:
-            c.execute(text("SELECT 1"))
+        if not database_ok():
+            return JSONResponse({"status": "error"}, status_code=503)
         return {"status": "ok"}
+
+    # For external monitors (Uptime Kuma...): 200 only when the app, the database and the
+    # reminder worker all work; 503 otherwise, with which part failed.
+    @app.get("/api/health/full", include_in_schema=False)
+    def health_full():
+        checks = {"database": "ok" if database_ok() else "error", "worker": "error"}
+        if checks["database"] == "ok":
+            checks["worker"] = worker_status(settings)
+        ok = all(v == "ok" for v in checks.values())
+        return JSONResponse(
+            {"status": "ok" if ok else "error", "checks": checks}, status_code=200 if ok else 503
+        )
 
     @app.api_route(
         "/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False

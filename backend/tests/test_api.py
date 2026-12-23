@@ -14,6 +14,25 @@ def test_health(anon):
     assert r.status_code == 200 and r.json() == {"status": "ok"}
 
 
+def test_full_health_reports_worker(anon, db):
+    from datetime import UTC, datetime
+
+    from app.worker import beat
+
+    r = anon.get("/api/health/full")  # worker never ran
+    assert r.status_code == 503
+    assert r.json() == {"status": "error", "checks": {"database": "ok", "worker": "error"}}
+
+    beat(db, datetime.now(UTC) - timedelta(minutes=10))  # stale heartbeat
+    assert anon.get("/api/health/full").status_code == 503
+
+    beat(db)
+    r = anon.get("/api/health/full")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "checks": {"database": "ok", "worker": "ok"}}
+    assert r.headers["cache-control"].startswith("no-store")
+
+
 def test_me_and_defaults(client):
     r = client.get("/api/me")
     assert r.status_code == 200

@@ -50,6 +50,12 @@ Restrict access with authentik policies, or with `OIDC_ALLOWED_GROUPS` / `OIDC_A
 The app listens on `APP_BIND:APP_PORT` (default `127.0.0.1:4817`). Point your reverse proxy at it with HTTPS
 (required for OIDC, Web Push and the iOS PWA). The API docs are at `/api/docs`.
 
+Monitoring (no login needed):
+
+- `GET /api/health`: the app and its database (used by Docker's health check).
+- `GET /api/health/full`: also checks that the reminder worker ran in the last 3 minutes. It returns 200
+  with `{"status": "ok", ...}`, or 503 with the failing part in `checks`. Point an Uptime Kuma HTTP monitor at it.
+
 ## Development
 
 ```sh

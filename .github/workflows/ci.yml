@@ -32,8 +32,8 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql+psycopg://selene:selene@localhost:5432/selene
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
         with:
           version: "0.9.17"
       - run: uv sync --frozen
@@ -56,8 +56,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -71,10 +71,10 @@ jobs:
     name: Security scans
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10
         with:
           version: "0.9.17"
       - name: Bandit (Python static analysis)
@@ -83,7 +83,7 @@ jobs:
       - name: pip-audit (Python dependencies)
         working-directory: backend
         run: uv export --frozen --no-dev --no-hashes -o /tmp/req.txt && uv run pip-audit -r /tmp/req.txt --strict
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: npm audit (JS dependencies)
@@ -96,7 +96,7 @@ jobs:
       - name: Build image
         run: docker build -t selene:ci .
       - name: Trivy image scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: selene:ci
           severity: CRITICAL,HIGH

@@ -516,12 +516,25 @@ details.more[open] > summary svg { rotate: 90deg; }
 }
 .welcome h1 { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
 .welcome .lead { font-size: 1.0625rem; color: var(--text-2); max-inline-size: 30ch; }
-.features { display: flex; flex-direction: column; gap: 14px; text-align: start; margin-top: 12px; }
+.features { display: flex; flex-direction: column; gap: 16px; text-align: start; }
 .features li { display: flex; gap: 14px; align-items: flex-start; }
-.features svg { flex: none; inline-size: 26px; block-size: 26px; color: var(--accent-text); }
-.features strong { display: block; }
-.features span { font-size: 0.875rem; color: var(--text-2); }
+.features svg { flex: none; inline-size: 24px; block-size: 24px; color: var(--accent-text); margin-top: 1px; }
+.features strong { display: block; font-weight: 600; }
+.features span { font-size: 0.875rem; color: var(--text-2); text-wrap: pretty; }
 .welcome-foot { display: flex; flex-direction: column; gap: 12px; }
+
+/* login: longer, scrolling page; sign-in stays reachable at the bottom */
+.welcome.landing {
+  justify-content: flex-start; max-inline-size: 560px; gap: 28px;
+  padding: calc(env(safe-area-inset-top) + 40px) 20px 0;
+}
+.landing .welcome-hero { gap: 16px; padding-top: 4vh; }
+.welcome-intro { font-size: 0.9375rem; color: var(--text-2); max-inline-size: 40ch; text-wrap: pretty; }
+.landing .welcome-foot {
+  position: sticky; bottom: 0; margin-top: auto; gap: 4px;
+  margin-inline: -20px; padding: 24px 20px calc(env(safe-area-inset-bottom) + 12px);
+  background: linear-gradient(to bottom, transparent, var(--bg) 24px);
+}
 .source-link {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: center;
   min-block-size: 44px; padding-inline: 12px; font-size: 0.875rem; color: var(--text-2); text-decoration: none;

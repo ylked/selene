@@ -1,14 +1,35 @@
-import { BellRing, FlaskConical, ShieldCheck } from 'lucide-react'
+import {
+  Activity, BellRing, CalendarHeart, Download, HeartHandshake, NotebookPen, ShieldCheck, Smartphone, Thermometer,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { detectLocale, translate } from '../i18n'
 
 const REPO = 'https://github.com/ylked/selene'
 
+type Key = Parameters<typeof translate>[1]
+type Item = [LucideIcon, Key, Key]
+
+const FEATURES: Item[] = [
+  [CalendarHeart, 'login.predict.title', 'login.predict.text'],
+  [NotebookPen, 'login.log.title', 'login.log.text'],
+  [Thermometer, 'login.signs.title', 'login.signs.text'],
+  [Activity, 'login.insights.title', 'login.insights.text'],
+  [BellRing, 'login.remind.title', 'login.remind.text'],
+  [HeartHandshake, 'login.share.title', 'login.share.text'],
+]
+
+const PRIVACY: Item[] = [
+  [ShieldCheck, 'login.private.title', 'login.private.text'],
+  [Download, 'login.export.title', 'login.export.text'],
+  [Smartphone, 'login.install.title', 'login.install.text'],
+]
+
 export default function Login() {
   const [params] = useSearchParams()
   const locale = detectLocale()
-  const t = (k: Parameters<typeof translate>[1]) => translate(locale, k)
+  const t = (k: Key) => translate(locale, k)
   const error = params.get('error')
   const next = params.get('next') ?? '/'
   const href = `/api/auth/login?next=${encodeURIComponent(next.startsWith('/') && !next.startsWith('//') ? next : '/')}`
@@ -17,18 +38,37 @@ export default function Login() {
     document.documentElement.lang = locale
   }, [locale])
 
+  const list = (items: Item[]) => (
+    <ul className="features card">
+      {items.map(([Icon, title, text]) => (
+        <li key={title}>
+          <Icon aria-hidden="true" />
+          <p><strong>{t(title)}</strong><span>{t(text)}</span></p>
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
-    <main className="welcome">
-      <div className="welcome-hero">
+    <main className="welcome landing">
+      <header className="welcome-hero">
         <img src="/icons/icon-192.png" alt="" width="96" height="96" className="app-icon" />
         <h1>{t('app.name')}</h1>
         <p className="lead">{t('login.tagline')}</p>
-        <ul className="features">
-          <li><ShieldCheck aria-hidden="true" /><p><strong>{t('login.f1.title')}</strong><span>{t('login.f1.text')}</span></p></li>
-          <li><FlaskConical aria-hidden="true" /><p><strong>{t('login.f2.title')}</strong><span>{t('login.f2.text')}</span></p></li>
-          <li><BellRing aria-hidden="true" /><p><strong>{t('login.f3.title')}</strong><span>{t('login.f3.text')}</span></p></li>
-        </ul>
-      </div>
+        <p className="welcome-intro">{t('login.intro')}</p>
+      </header>
+
+      <section className="section" aria-labelledby="w-features">
+        <h2 id="w-features" className="section-title">{t('login.features')}</h2>
+        {list(FEATURES)}
+      </section>
+
+      <section className="section" aria-labelledby="w-privacy">
+        <h2 id="w-privacy" className="section-title">{t('login.yours')}</h2>
+        {list(PRIVACY)}
+        <p className="section-foot">{t('today.disclaimer')}</p>
+      </section>
+
       <div className="welcome-foot">
         {error && (
           <p role="alert" className="notice notice-error">

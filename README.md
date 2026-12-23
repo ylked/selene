@@ -78,3 +78,7 @@ Set `TEST_DATABASE_URL` to run the backend tests against PostgreSQL, as CI does.
 - API responses are `no-store`, and the service worker only caches the app shell, never health data.
 - Containers run as non-root with a read-only filesystem, no capabilities, and `no-new-privileges`.
 - CI runs the security test suite, Bandit, pip-audit, npm audit, gitleaks and a Trivy image scan.
+
+## License
+
+[MIT](LICENSE)

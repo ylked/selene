@@ -2,6 +2,7 @@
 name = "selene"
 version = "0.1.0"
 description = "Selene - self-hosted menstrual cycle tracker"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
